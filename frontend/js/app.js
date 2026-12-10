@@ -67,7 +67,7 @@ async function showPage(name) {
   document.getElementById('sidebar').classList.remove('open');
   // Load page data
   if (name === 'dashboard')  { await loadStats(); await loadDashboard(); }
-  if (name === 'table')      { await loadTable(); }
+  if (name === 'table')      { await populateSiteFilterFresh(); await loadTable(); }
   if (name === 'tracker')    { await loadTracker(); }
   if (name === 'charts')     { await loadStats(); await loadCharts(); }
   if (name === 'settings')   { await loadSettings(); await loadCrawlLogs(); }
@@ -187,17 +187,107 @@ function setupTableSorting() {
   });
 }
 
+function gregorianToEthiopian(date) {
+  const d = (date instanceof Date) ? date : new Date(date);
+  if (isNaN(d.getTime())) return null;
+  const gYear = d.getFullYear();
+  const gMonth = d.getMonth() + 1;
+  const gDay = d.getDate();
+  const a = Math.floor((14 - gMonth) / 12);
+  const y = gYear + 4800 - a;
+  const m = gMonth + 12 * a - 3;
+  const jdn = gDay + Math.floor((153 * m + 2) / 5) + 365 * y + Math.floor(y / 4) - Math.floor(y / 100) + Math.floor(y / 400) - 32045;
+  const r = (jdn - 1723856) % 1461;
+  const n = (r % 365) + 365 * Math.floor(r / 1460);
+  const ethYear = 4 * Math.floor((jdn - 1723856) / 1461) + Math.floor(r / 365) - Math.floor(r / 1460);
+  const ethMonth = Math.floor(n / 30) + 1;
+  const ethDay = (n % 30) + 1;
+  return { year: ethYear, month: ethMonth, day: ethDay };
+}
+const ETH_MONTHS = ['Meskerem','Tikimt','Hidar','Tahsas','Tir','Yekatit','Megabit','Miazia','Ginbot','Sene','Hamle','Nehase','Pagume'];
+function formatEthDate(date) {
+  const e = gregorianToEthiopian(date);
+  if (!e) return '';
+  const m = ETH_MONTHS[e.month - 1] || `Month ${e.month}`;
+  return `${m} ${e.day}, ${e.year} EC`;
+}
+function toISODateLocal(d) {
+  const dt = new Date(d);
+  if (isNaN(dt.getTime())) return '';
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2,'0');
+  const day = String(dt.getDate()).padStart(2,'0');
+  return `${y}-${m}-${day}`;
+}
+function addDays(date, days) { const d = new Date(date); d.setDate(d.getDate() + days); return d; }
+function startOfWeekMonday(d) {
+  const dt = new Date(d); const day = dt.getDay(); // 0 Sun
+  const diff = (day === 0 ? -6 : 1 - day);
+  dt.setDate(dt.getDate() + diff); dt.setHours(0,0,0,0); return dt;
+}
+function deadlineParams() {
+  const from = document.getElementById('filter-deadline-from')?.value || '';
+  const to = document.getElementById('filter-deadline-to')?.value || '';
+  return { deadline_from: from, deadline_to: to };
+}
+function updateEthHint() {
+  const { deadline_from, deadline_to } = deadlineParams();
+  const el = document.getElementById('eth-date-hint');
+  if (!el) return;
+  const parts = [];
+  if (deadline_from) parts.push(`From: ${deadline_from} (${formatEthDate(deadline_from)})`);
+  if (deadline_to) parts.push(`To: ${deadline_to} (${formatEthDate(deadline_to)})`);
+  el.textContent = parts.join('  |  ');
+}
+function applyDeadlinePreset() {
+  const preset = document.getElementById('filter-days')?.value || '0';
+  const fromEl = document.getElementById('filter-deadline-from');
+  const toEl = document.getElementById('filter-deadline-to');
+  const today = new Date(); today.setHours(0,0,0,0);
+  let from = '', to = '';
+  switch (preset) {
+    case 'today': from = toISODateLocal(today); to = toISODateLocal(today); break;
+    case 'next3': from = toISODateLocal(today); to = toISODateLocal(addDays(today, 3)); break;
+    case 'next7': from = toISODateLocal(today); to = toISODateLocal(addDays(today, 7)); break;
+    case 'next14': from = toISODateLocal(today); to = toISODateLocal(addDays(today, 14)); break;
+    case 'next30': from = toISODateLocal(today); to = toISODateLocal(addDays(today, 30)); break;
+    case 'nextweek': {
+      const mon = startOfWeekMonday(today);
+      const nextMon = addDays(mon, 7);
+      const nextSun = addDays(nextMon, 6);
+      from = toISODateLocal(nextMon); to = toISODateLocal(nextSun); break;
+    }
+    case 'week2': from = toISODateLocal(addDays(today, 8)); to = toISODateLocal(addDays(today, 14)); break;
+    case 'after14': from = toISODateLocal(addDays(today, 14)); to = ''; break;
+    case 'after30': from = toISODateLocal(addDays(today, 30)); to = ''; break;
+    case 'custom': /* leave as-is */ updateEthHint(); return;
+    default: from = ''; to = ''; break; // 0 / all
+  }
+  if (fromEl) fromEl.value = from;
+  if (toEl) toEl.value = to;
+  updateEthHint();
+  loadTable();
+}
+function onDeadlineRangeChange() {
+  const preset = document.getElementById('filter-days');
+  if (preset) preset.value = 'custom';
+  updateEthHint();
+  loadTable();
+}
+
 async function loadTable() {
+  const dp = deadlineParams();
   const params = new URLSearchParams({
     search:        document.getElementById('filter-search').value,
     category:      document.getElementById('filter-category').value,
     site:          document.getElementById('filter-site').value,
     app_status:    document.getElementById('filter-appstatus').value,
-    days:          document.getElementById('filter-days').value,
     show_expired:  document.getElementById('filter-expired').checked,
     hide_dead_links: document.getElementById('filter-hide-dead').checked,
     sort_by: sortBy, sort_dir: sortDir, limit: 1000,
   });
+  if (dp.deadline_from) params.set('deadline_from', dp.deadline_from);
+  if (dp.deadline_to) params.set('deadline_to', dp.deadline_to);
   try {
     allBids = await api(`/api/bids?${params}`);
     renderTable();
@@ -1057,7 +1147,7 @@ function printDocsChecklist() {
         <span>Date: _______________</span>
       </div>
       <div style="margin-top:16px;text-align:center;font-size:11px;color:#94a3b8;border-top:1px solid #e2e8f0;padding-top:8px">
-        Powered by <strong>Fashion-Flow 2026</strong> • Created by <strong>Enquzer Getachew</strong>
+        Powered by <strong>GarmentFlow 2026</strong> | Created by <strong>Enquzer Getachew</strong>
       </div>
     </body>
     </html>
@@ -1450,18 +1540,65 @@ async function markAllRead() {
   showToast('All bids marked as read.', 'success');
 }
 
+async function sendTelegramReport() {
+  const params = new URLSearchParams({
+    search: document.getElementById('filter-search')?.value || '',
+    category: document.getElementById('filter-category')?.value || '',
+    site: document.getElementById('filter-site')?.value || '',
+    app_status: document.getElementById('filter-appstatus')?.value || '',
+    show_expired: document.getElementById('filter-expired')?.checked ? 'true' : 'false',
+    hide_dead_links: document.getElementById('filter-hide-dead')?.checked ? 'true' : 'false',
+    sort_by: sortBy, sort_dir: sortDir,
+  });
+  const dp = deadlineParams();
+  if (dp.deadline_from) params.set('deadline_from', dp.deadline_from);
+  if (dp.deadline_to) params.set('deadline_to', dp.deadline_to);
+  showToast('Sending Excel to Telegram...', 'info');
+  try {
+    await api(`/api/share/telegram?${params.toString()}`, 'POST');
+    showToast('Excel report sent to Telegram.', 'success');
+  } catch (e) {
+    showToast('Telegram send failed. Set bot token + chat ID in Settings > Messaging.', 'error');
+  }
+}
+
+async function shareWhatsAppReport() {
+  const params = new URLSearchParams({
+    show_expired: document.getElementById('filter-expired')?.checked ? 'true' : 'false',
+  });
+  const dp = deadlineParams();
+  if (dp.deadline_from) params.set('deadline_from', dp.deadline_from);
+  if (dp.deadline_to) params.set('deadline_to', dp.deadline_to);
+  showToast('Preparing WhatsApp share...', 'info');
+  try {
+    const res = await api(`/api/share/whatsapp?${params.toString()}`, 'POST');
+    // Also download Excel so user can attach it in WhatsApp
+    exportExcel();
+    if (res.link) {
+      window.open(res.link, '_blank');
+      showToast('WhatsApp opened with report summary. Attach the downloaded Excel file.', 'success');
+    } else {
+      showToast('WhatsApp link not available.', 'error');
+    }
+  } catch (e) {
+    showToast('WhatsApp share failed.', 'error');
+  }
+}
+
 function exportExcel() {
   const params = new URLSearchParams({
     search: document.getElementById('filter-search')?.value || '',
     category: document.getElementById('filter-category')?.value || '',
     site: document.getElementById('filter-site')?.value || '',
     app_status: document.getElementById('filter-appstatus')?.value || '',
-    days: document.getElementById('filter-days')?.value || '0',
     show_expired: document.getElementById('filter-expired')?.checked ? 'true' : 'false',
     hide_dead_links: document.getElementById('filter-hide-dead')?.checked ? 'true' : 'false',
     sort_by: sortBy,
     sort_dir: sortDir,
   });
+  const dp = deadlineParams();
+  if (dp.deadline_from) params.set('deadline_from', dp.deadline_from);
+  if (dp.deadline_to) params.set('deadline_to', dp.deadline_to);
 
   showToast('Generating Excel spreadsheet…', 'info');
   const downloadUrl = `/api/bids/export/excel?${params.toString()}`;
@@ -1480,13 +1617,15 @@ async function exportCSV() {
     category: document.getElementById('filter-category')?.value || '',
     site: document.getElementById('filter-site')?.value || '',
     app_status: document.getElementById('filter-appstatus')?.value || '',
-    days: document.getElementById('filter-days')?.value || '0',
     show_expired: document.getElementById('filter-expired')?.checked ? 'true' : 'false',
     hide_dead_links: document.getElementById('filter-hide-dead')?.checked ? 'true' : 'false',
     sort_by: sortBy,
     sort_dir: sortDir,
     limit: 2000,
   });
+  const dp = deadlineParams();
+  if (dp.deadline_from) params.set('deadline_from', dp.deadline_from);
+  if (dp.deadline_to) params.set('deadline_to', dp.deadline_to);
 
   const bids = await api(`/api/bids?${params.toString()}`).catch(() => []);
   const headers = ['Title','Company','Category','Bid Number','Status','Deadline','Reg Fee (ETB)',
@@ -1521,19 +1660,39 @@ async function loadSettings() {
     setChk('set-sound-enabled', notif.sound_enabled !== false);
     setVal('set-keywords', ((settingsData.keywords || {}).primary || []).join('\n'));
     renderCredentials(settingsData.credentials?.sites || []);
+    // messaging
+    const msg = settingsData.messaging || {};
+    const tg = msg.telegram || {};
+    const wa = msg.whatsapp || {};
+    setChk('set-tg-enabled', !!tg.enabled);
+    setVal('set-tg-token', tg.bot_token || '');
+    setVal('set-tg-chat', tg.chat_id || '');
+    setChk('set-tg-auto-new', !!tg.auto_send_new_bids);
+    setChk('set-wa-enabled', wa.enabled !== false);
+    setVal('set-wa-mode', wa.mode || 'link');
+    setVal('set-wa-to', wa.to || '');
+    setVal('set-wa-phone-id', wa.phone_number_id || '');
+    setVal('set-wa-token', wa.access_token || '');
+    setChk('set-wa-auto-new', !!wa.auto_send_new_bids);
   } catch (e) { console.error(e); }
 }
 
 function renderCredentials(sites) {
+  const builtin = new Set(['eprocurement','ppaa','mertender','ungm','addiszemen','ethiopianreporter','ethiotender','mercato']);
   document.getElementById('credentials-list').innerHTML = sites.map((s, i) => `
     <div class="cred-card" data-idx="${i}">
-      <h4>${esc(s.name)}</h4>
-      <div class="cred-toggle"><input type="checkbox" id="ce-${i}" ${s.enabled?'checked':''}/> Enabled</div>
-      <div class="cred-field"><label>URL</label><input type="text" id="cu-${i}" value="${esc(s.url||'')}"/></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <h4 style="margin:0;">${esc(s.name || s.id || 'Site')}</h4>
+        ${!builtin.has(s.id) ? `<button onclick="removeSite(${i})" style="background:#fee2e2;color:#b91c1c;border:1px solid #fecaca;padding:4px 8px;border-radius:6px;cursor:pointer;font-size:12px;">Remove</button>` : ''}
+      </div>
+      <div class="cred-toggle"><label><input type="checkbox" id="ce-${i}" ${s.enabled?'checked':''}/> Enabled</label></div>
+      ${!builtin.has(s.id) ? `<div class="cred-field"><label>Name</label><input type="text" id="cname-${i}" value="${esc(s.name||'')}" placeholder="Site name"/></div>` : ''}
+      <div class="cred-field"><label>URL</label><input type="text" id="cu-${i}" value="${esc(s.url||'')}" placeholder="https://example.com/tenders"/></div>
       <div class="cred-field"><label>Username / Email</label><input type="text" id="cn-${i}" value="${esc(s.username||'')}" autocomplete="off"/></div>
       <div class="cred-field"><label>Password</label><input type="password" id="cp-${i}" value="${esc(s.password||'')}" autocomplete="new-password"/></div>
+      ${!builtin.has(s.id) ? `<div class="help-text" style="margin-top:6px;">Custom link: crawled with the generic garment-keyword matcher.</div>` : ''}
     </div>
-  `).join('');
+  `).join('') || '<p class="help-text">No sites configured. Click “+ Add Site / Link”.</p>';
 }
 
 async function saveGeneralSettings() {
@@ -1556,15 +1715,105 @@ async function saveKeywords() {
 
 async function saveCredentials() {
   const sites = settingsData.credentials?.sites || [];
-  const updated = sites.map((s, i) => ({
-    ...s,
-    enabled: document.getElementById(`ce-${i}`)?.checked,
-    url: document.getElementById(`cu-${i}`)?.value || s.url,
-    username: document.getElementById(`cn-${i}`)?.value || '',
-    password: document.getElementById(`cp-${i}`)?.value || '',
-  }));
+  const builtin = new Set(['eprocurement','ppaa','mertender','ungm','addiszemen','ethiopianreporter','ethiotender','mercato']);
+  const updated = sites.map((s, i) => {
+    const next = {
+      ...s,
+      enabled: document.getElementById(`ce-${i}`)?.checked,
+      url: (document.getElementById(`cu-${i}`)?.value || '').trim() || s.url || '',
+      username: document.getElementById(`cn-${i}`)?.value || '',
+      password: document.getElementById(`cp-${i}`)?.value || '',
+    };
+    if (!builtin.has(s.id)) {
+      const nameEl = document.getElementById(`cname-${i}`);
+      if (nameEl) next.name = nameEl.value.trim() || s.name || 'Custom Site';
+    }
+    return next;
+  });
   await api('/api/settings', 'PUT', { credentials: { sites: updated } });
+  settingsData.credentials = { sites: updated };
+  renderCredentials(updated);
+  await populateSiteFilterFresh();
   showToast('Credentials saved!', 'success');
+}
+
+async function saveMessagingSettings() {
+  const payload = {
+    messaging: {
+      telegram: {
+        enabled: getChk('set-tg-enabled'),
+        bot_token: getVal('set-tg-token'),
+        chat_id: getVal('set-tg-chat'),
+        auto_send_new_bids: getChk('set-tg-auto-new'),
+      },
+      whatsapp: {
+        enabled: getChk('set-wa-enabled'),
+        mode: getVal('set-wa-mode') || 'link',
+        to: getVal('set-wa-to'),
+        phone_number_id: getVal('set-wa-phone-id'),
+        access_token: getVal('set-wa-token'),
+        auto_send_new_bids: getChk('set-wa-auto-new'),
+      }
+    }
+  };
+  await api('/api/settings', 'PUT', payload);
+  showToast('Messaging settings saved!', 'success');
+  await loadSettings(); // reload to get masked secrets
+}
+
+async function testTelegramReport() {
+  showToast('Sending Telegram test summary...', 'info');
+  try {
+    const dp = deadlineParams();
+    const params = new URLSearchParams();
+    if (dp.deadline_from) params.set('deadline_from', dp.deadline_from);
+    if (dp.deadline_to) params.set('deadline_to', dp.deadline_to);
+    await api(`/api/report/telegram-summary?${params.toString()}`, 'POST');
+    showToast('Telegram summary sent.', 'success');
+  } catch (e) {
+    showToast('Telegram test failed. Check bot token/chat ID.', 'error');
+  }
+}
+
+function addSite() {
+  const name = prompt('Site name (e.g. "My Tender Site"):', '');
+  if (name === null) return;
+  const url = prompt('Site URL to crawl (https://...):', 'https://');
+  if (url === null) return;
+  const trimmedUrl = url.trim();
+  if (!trimmedUrl || trimmedUrl === 'https://') { showToast('URL is required.', 'error'); return; }
+  const trimmedName = (name || '').trim() || trimmedUrl;
+  const id = 'custom_' + Date.now().toString(36);
+  if (!settingsData.credentials) settingsData.credentials = { sites: [] };
+  if (!Array.isArray(settingsData.credentials.sites)) settingsData.credentials.sites = [];
+  settingsData.credentials.sites.push({ id, name: trimmedName, url: trimmedUrl, username: '', password: '', enabled: true });
+  renderCredentials(settingsData.credentials.sites);
+  showToast('Site added. Click “Save Credentials” to persist it.', 'info');
+}
+
+function removeSite(index) {
+  const sites = settingsData.credentials?.sites || [];
+  const s = sites[index];
+  if (!s) return;
+  if (!confirm(`Remove site "${s.name || s.url || s.id}"?`)) return;
+  sites.splice(index, 1);
+  renderCredentials(sites);
+  showToast('Site removed from the list. Click “Save Credentials” to persist.', 'info');
+}
+
+async function populateSiteFilterFresh() {
+  try {
+    const data = await api('/api/settings');
+    const sel = document.getElementById('filter-site');
+    if (!sel) return;
+    const current = sel.value;
+    sel.innerHTML = '<option value="">All Sites</option>';
+    (data.credentials?.sites || []).forEach(s => {
+      const opt = document.createElement('option');
+      opt.value = s.id; opt.textContent = s.name || s.id; sel.appendChild(opt);
+    });
+    sel.value = current;
+  } catch (e) {}
 }
 
 async function loadCrawlLogs() {

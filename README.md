@@ -103,5 +103,5 @@ Application settings, crawl intervals, and keywords can be modified directly wit
 
 ## 🏷️ Credits & Attribution
 
-* **Powered by**: **Fashion-Flow 2026**
+* **Powered by**: **GarmentFlow 2026**
 * **Created by**: **Enquzer Getachew**

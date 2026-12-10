@@ -1,0 +1,22 @@
+﻿# BidScouter - Render blueprint (free tier)
+# NOTE: Free web services have ephemeral disk. SQLite data may reset on redeploy/restart.
+# For persistent data, use a paid disk or an external DB.
+
+services:
+  - type: web
+    name: bidscouter
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-server.txt
+    startCommand: python run_server.py
+    envVars:
+      - key: BIDSCOUTER_HOST
+        value: 0.0.0.0
+      - key: BIDSCOUTER_USER
+        sync: false
+      - key: BIDSCOUTER_PASS
+        sync: false
+      - key: BIDSCOUTER_CORS_ORIGINS
+        value: "*"
+      - key: PYTHON_VERSION
+        value: 3.11.11

@@ -1,9 +1,9 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>BidScouter — Ethiopian Garment Tender Tracker</title>
+  <title>BidScouter - Ethiopian Garment Tender Tracker</title>
   
   <!-- Favicon and Brand Icons -->
   <link rel="icon" type="image/svg+xml" href="/static/favicon.svg?v=2.2"/>
@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="/static/css/style.css?v=2.2"/>
 </head>
 <body>
-  <!-- ── Sidebar ── -->
+  <!-- â”€â”€ Sidebar â”€â”€ -->
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-logo">
       <img src="/static/favicon.svg?v=2.2" alt="BidScouter Logo" class="brand-logo-img"/>
@@ -26,87 +26,87 @@
       </div>
     </div>
     <nav class="sidebar-nav">
-      <a href="#" class="nav-item active" data-page="dashboard"><span class="nav-icon">📊</span> Dashboard</a>
-      <a href="#" class="nav-item" data-page="table"><span class="nav-icon">📋</span> All Bids <span class="badge" id="new-badge">0</span></a>
-      <a href="#" class="nav-item" data-page="tracker"><span class="nav-icon">🗂</span> My Applications</a>
-      <a href="#" class="nav-item" data-page="charts"><span class="nav-icon">📈</span> Charts</a>
-      <a href="#" class="nav-item" data-page="settings"><span class="nav-icon">⚙️</span> Settings</a>
+      <a href="#" class="nav-item active" data-page="dashboard"><span class="nav-icon">&#9632;</span> Dashboard</a>
+      <a href="#" class="nav-item" data-page="table"><span class="nav-icon">&#9776;</span> All Bids <span class="badge" id="new-badge">0</span></a>
+      <a href="#" class="nav-item" data-page="tracker"><span class="nav-icon">&#128193;</span> My Applications</a>
+      <a href="#" class="nav-item" data-page="charts"><span class="nav-icon">&#128200;</span> Charts</a>
+      <a href="#" class="nav-item" data-page="settings"><span class="nav-icon">&#9881;</span> Settings</a>
     </nav>
     <div class="sidebar-footer">
-      <button class="btn-crawl" id="crawl-now-btn" onclick="crawlNow()">🔍 Crawl Now</button>
-      <button class="btn-links" onclick="checkLinksNow()" title="Verify all bid URLs">🔗 Check Links</button>
-      <div class="last-crawl" id="last-crawl-info">Last crawl: —</div>
+      <button class="btn-crawl" id="crawl-now-btn" onclick="crawlNow()">&#8635; Crawl Now</button>
+      <button class="btn-links" onclick="checkLinksNow()" title="Verify all bid URLs">&#128279; Check Links</button>
+      <div class="last-crawl" id="last-crawl-info">Last crawl: -</div>
       <div class="sidebar-credits">
-        <div class="credit-brand">Powered by <strong>Fashion-Flow 2026</strong></div>
+        <div class="credit-brand">Powered by <strong>GarmentFlow 2026</strong></div>
         <div class="credit-author">Created by <strong>Enquzer Getachew</strong></div>
       </div>
     </div>
   </aside>
 
-  <!-- ── Main ── -->
+  <!-- â”€â”€ Main â”€â”€ -->
   <main class="main-content">
     <header class="topbar">
       <div class="topbar-left">
-        <button class="sidebar-toggle" onclick="toggleSidebar()">☰</button>
+        <button class="sidebar-toggle" onclick="toggleSidebar()">&#9776;</button>
         <h1 class="page-title" id="page-title">Dashboard</h1>
       </div>
       <div class="topbar-right">
         <div class="time-display" id="clock"></div>
-        <div class="notification-pill" onclick="showPage('tracker')" title="CPO refunds pending">💰 <span id="cpo-count">0</span> CPO</div>
-        <div class="notification-bell" onclick="showPage('table')" title="Unread bids">🔔 <span id="bell-count">0</span></div>
+        <div class="notification-pill" onclick="showPage('tracker')" title="CPO refunds pending">&#128176; <span id="cpo-count">0</span> CPO</div>
+        <div class="notification-bell" onclick="showPage('table')" title="Unread bids">&#128276; <span id="bell-count">0</span></div>
       </div>
     </header>
 
-    <!-- ════════════ DASHBOARD ════════════ -->
+    <!-- â•â•â•â•â•â•â•â•â•â•â•â• DASHBOARD â•â•â•â•â•â•â•â•â•â•â•â• -->
     <section id="page-dashboard" class="page active">
       <div class="stat-cards">
         <div class="stat-card stat-total"  onclick="showPage('table')">
-          <div class="stat-number" id="stat-total">—</div><div class="stat-label">Total Bids</div>
+          <div class="stat-number" id="stat-total">â€”</div><div class="stat-label">Total Bids</div>
         </div>
         <div class="stat-card stat-active" onclick="showPage('table')">
-          <div class="stat-number" id="stat-active">—</div><div class="stat-label">Active Bids</div>
+          <div class="stat-number" id="stat-active">â€”</div><div class="stat-label">Active Bids</div>
         </div>
         <div class="stat-card stat-new"    onclick="showPage('table')">
-          <div class="stat-number" id="stat-new">—</div><div class="stat-label">New Today</div>
+          <div class="stat-number" id="stat-new">â€”</div><div class="stat-label">New Today</div>
         </div>
         <div class="stat-card stat-urgent" onclick="showPage('table')">
-          <div class="stat-number" id="stat-urgent">—</div><div class="stat-label">Closing ≤30h</div>
+          <div class="stat-number" id="stat-urgent">â€”</div><div class="stat-label">Closing â‰¤30h</div>
         </div>
         <div class="stat-card stat-dead"   onclick="showPage('table')">
-          <div class="stat-number" id="stat-dead">—</div><div class="stat-label">Dead Links</div>
+          <div class="stat-number" id="stat-dead">â€”</div><div class="stat-label">Dead Links</div>
         </div>
         <div class="stat-card stat-cpo"    onclick="showPage('tracker')">
-          <div class="stat-number" id="stat-cpo">—</div><div class="stat-label">CPO to Collect</div>
+          <div class="stat-number" id="stat-cpo">â€”</div><div class="stat-label">CPO to Collect</div>
         </div>
       </div>
 
       <div class="dashboard-grid">
         <div class="card"><h3>Bids by Category</h3><div class="chart-wrapper"><canvas id="chart-category"></canvas></div></div>
         <div class="card"><h3>My Application Pipeline</h3><div class="chart-wrapper"><canvas id="chart-pipeline"></canvas></div></div>
-        <div class="card wide"><h3>Upcoming Deadlines — Next 14 Days</h3><div class="chart-wrapper"><canvas id="chart-timeline"></canvas></div></div>
+        <div class="card wide"><h3>Upcoming Deadlines â€” Next 14 Days</h3><div class="chart-wrapper"><canvas id="chart-timeline"></canvas></div></div>
       </div>
 
       <div class="two-col-grid">
         <div class="card">
-          <h3>🚨 Closing Within 30 Hours</h3>
+          <h3>ðŸš¨ Closing Within 30 Hours</h3>
           <div id="urgent-list" class="mini-list"></div>
         </div>
         <div class="card">
-          <h3>💰 CPO / Security Refunds Pending</h3>
+          <h3>ðŸ’° CPO / Security Refunds Pending</h3>
           <div id="cpo-list" class="mini-list"></div>
         </div>
       </div>
 
       <div class="card">
-        <h3>🆕 Recently Found Bids</h3>
+        <h3>ðŸ†• Recently Found Bids</h3>
         <div id="recent-list" class="mini-list"></div>
       </div>
     </section>
 
-    <!-- ════════════ ALL BIDS TABLE ════════════ -->
+    <!-- â•â•â•â•â•â•â•â•â•â•â•â• ALL BIDS TABLE â•â•â•â•â•â•â•â•â•â•â•â• -->
     <section id="page-table" class="page">
       <div class="filter-bar">
-        <input type="text" id="filter-search" placeholder="🔍 Search…" oninput="debounce(loadTable,400)()"/>
+        <input type="text" id="filter-search" placeholder="ðŸ” Searchâ€¦" oninput="debounce(loadTable,400)()"/>
         <select id="filter-category" onchange="loadTable()">
           <option value="">All Categories</option>
           <option>General Uniform</option><option>Medical Uniform</option>
@@ -123,22 +123,35 @@
           <option value="cpo_delivered">CPO Delivered</option>
           <option value="applied">Applied</option>
           <option value="sample_delivered">Sample Delivered</option>
-          <option value="secured">Secured ✅</option>
-          <option value="failed">Failed ❌</option>
-          <option value="cancelled">Cancelled 🚫</option>
+          <option value="secured">Secured âœ…</option>
+          <option value="failed">Failed âŒ</option>
+          <option value="cancelled">Cancelled ðŸš«</option>
         </select>
-        <select id="filter-days" onchange="loadTable()">
+        <select id="filter-days" onchange="applyDeadlinePreset()">
           <option value="0">All Deadlines</option>
-          <option value="3">Next 3 days</option><option value="7">Next 7 days</option>
-          <option value="14">Next 14 days</option><option value="30">Next 30 days</option>
+          <option value="today">Ends today</option>
+          <option value="next3">Ends in next 3 days</option>
+          <option value="next7">Ends in next 7 days</option>
+          <option value="nextweek">Ends next week (Mon-Sun)</option>
+          <option value="week2">Ends in 2nd week (8-14 days)</option>
+          <option value="next14">Ends in next 14 days</option>
+          <option value="next30">Ends in next 30 days</option>
+          <option value="after14">Ends after 2 weeks</option>
+          <option value="after30">Ends after 30 days</option>
+          <option value="custom">Custom range...</option>
         </select>
+        <label class="cb-label" style="gap:4px;">From <input type="date" id="filter-deadline-from" onchange="onDeadlineRangeChange()" title="Deadline from (Gregorian)"/></label>
+        <label class="cb-label" style="gap:4px;">To <input type="date" id="filter-deadline-to" onchange="onDeadlineRangeChange()" title="Deadline to (Gregorian)"/></label>
+        <span id="eth-date-hint" style="font-size:11px;color:#475569;min-width:180px;white-space:normal;"></span>
         <label class="cb-label"><input type="checkbox" id="filter-expired" onchange="loadTable()"/> Show closed (this month)</label>
         <label class="cb-label"><input type="checkbox" id="filter-hide-dead" onchange="loadTable()"/> Hide dead links</label>
         <div class="filter-actions">
-          <button onclick="exportExcel()" class="btn-export" style="background:#107c41;color:#fff;border-color:#0e6b37" title="Export current list to formatted Excel spreadsheet">📊 Excel (.xlsx)</button>
-          <button onclick="exportCSV()" class="btn-secondary" title="Export as CSV">⬇ CSV</button>
-          <button onclick="markAllRead()" class="btn-secondary">✓ Mark read</button>
-        </div>
+          <button onclick="exportExcel()" class="btn-export" style="background:#107c41;color:#fff;border-color:#0e6b37" title="Export current list to formatted Excel spreadsheet">Excel (.xlsx)</button>
+          <button onclick="exportCSV()" class="btn-secondary" title="Export as CSV">CSV</button>
+          <button onclick="sendTelegramReport()" class="btn-secondary" style="background:#229ED9;color:#fff;border-color:#1c8ac0" title="Send Excel report to configured Telegram chat/group">Telegram</button>
+          <button onclick="shareWhatsAppReport()" class="btn-secondary" style="background:#25D366;color:#fff;border-color:#1fb457" title="Share report via WhatsApp">WhatsApp</button>
+          <button onclick="markAllRead()" class="btn-secondary">Mark read</button>
+        </div>        </div>
       </div>
 
       <div class="table-scroll-wrapper">
@@ -162,7 +175,7 @@
           <tbody id="bids-tbody"></tbody>
         </table>
         <div id="table-empty" class="table-empty" style="display:none">
-          No garment bids match your filters. Try clicking <strong>Crawl Now</strong>.
+          No garment bids match your filters. Try clicking <a href="#" onclick="crawlNow(); return false;" style="color:#2563eb;font-weight:700;text-decoration:underline;">Crawl Now</a>.
         </div>
       </div>
       <div class="table-footer">
@@ -184,18 +197,18 @@
       </div>
     </section>
 
-    <!-- ════════════ MY APPLICATIONS TRACKER ════════════ -->
+    <!-- â•â•â•â•â•â•â•â•â•â•â•â• MY APPLICATIONS TRACKER â•â•â•â•â•â•â•â•â•â•â•â• -->
     <section id="page-tracker" class="page">
       <div class="tracker-header-box">
         <div class="tracker-header-info">
-          <h2>🗂 My Application Tracker</h2>
+          <h2>ðŸ—‚ My Application Tracker</h2>
           <p class="tracker-sub">Track every garment bid from document purchase through CPO delivery, sampling, submission, and final award.</p>
         </div>
         <div class="tracker-view-controls">
           <div class="view-toggle-group">
-            <button class="toggle-btn active" id="btn-view-cards" onclick="setTrackerView('cards')">🗂 Cards (Kanban)</button>
-            <button class="toggle-btn" id="btn-view-table" onclick="setTrackerView('table')">📋 Status Table</button>
-            <button class="toggle-btn" id="btn-view-both" onclick="setTrackerView('both')">🔄 Cards & Table</button>
+            <button class="toggle-btn active" id="btn-view-cards" onclick="setTrackerView('cards')">ðŸ—‚ Cards (Kanban)</button>
+            <button class="toggle-btn" id="btn-view-table" onclick="setTrackerView('table')">ðŸ“‹ Status Table</button>
+            <button class="toggle-btn" id="btn-view-both" onclick="setTrackerView('both')">ðŸ”„ Cards & Table</button>
           </div>
         </div>
       </div>
@@ -205,7 +218,7 @@
 
       <!-- CPO Refund Alert Banner -->
       <div class="cpo-alert" id="cpo-alert" style="display:none">
-        <strong>💰 Action Needed: CPO / Bid Security Refunds to Collect</strong>
+        <strong>ðŸ’° Action Needed: CPO / Bid Security Refunds to Collect</strong>
         <p style="font-size:13px;color:#854d0e;margin-bottom:12px;">The following bids were not awarded or cancelled. Please collect your bank guarantee / CPO deposit from the procuring institution:</p>
         <div id="cpo-alert-list"></div>
       </div>
@@ -220,9 +233,9 @@
       <!-- 2. Application Status Table (Table View) -->
       <div id="tracker-table-container">
         <div class="app-table-header">
-          <h3>📋 Application Status & Stage Timeline Table</h3>
+          <h3>ðŸ“‹ Application Status & Stage Timeline Table</h3>
           <div class="app-table-filters">
-            <input type="text" id="app-table-search" placeholder="🔍 Search applications…" oninput="renderAppTable()"/>
+            <input type="text" id="app-table-search" placeholder="ðŸ” Search applicationsâ€¦" oninput="renderAppTable()"/>
             <select id="app-table-filter-stage" onchange="renderAppTable()">
               <option value="">All Stages</option>
               <option value="active">Active (In Progress)</option>
@@ -230,12 +243,12 @@
               <option value="cpo_delivered">CPO Delivered</option>
               <option value="applied">Applied</option>
               <option value="sample_delivered">Sample Delivered</option>
-              <option value="secured">Secured ✅</option>
-              <option value="failed">Failed ❌</option>
-              <option value="cancelled">Cancelled 🚫</option>
-              <option value="cpo_pending">CPO Refund Pending 💰</option>
+              <option value="secured">Secured âœ…</option>
+              <option value="failed">Failed âŒ</option>
+              <option value="cancelled">Cancelled ðŸš«</option>
+              <option value="cpo_pending">CPO Refund Pending ðŸ’°</option>
             </select>
-            <button onclick="exportExcel()" class="btn-export" style="background:#107c41;color:#fff;border-color:#0e6b37;font-size:12px;padding:6px 12px" title="Export tracker to Excel">📊 Export Excel</button>
+            <button onclick="exportExcel()" class="btn-export" style="background:#107c41;color:#fff;border-color:#0e6b37;font-size:12px;padding:6px 12px" title="Export tracker to Excel">ðŸ“Š Export Excel</button>
           </div>
         </div>
         <div class="table-scroll-wrapper">
@@ -280,7 +293,7 @@
       </div>
     </section>
 
-    <!-- ════════════ CHARTS ════════════ -->
+    <!-- â•â•â•â•â•â•â•â•â•â•â•â• CHARTS â•â•â•â•â•â•â•â•â•â•â•â• -->
     <section id="page-charts" class="page">
       <div class="charts-grid">
         <div class="card"><h3>Category Breakdown</h3><div class="chart-wrapper"><canvas id="chart-cat-donut"></canvas></div></div>
@@ -292,42 +305,79 @@
       </div>
     </section>
 
-    <!-- ════════════ SETTINGS ════════════ -->
+    <!-- â•â•â•â•â•â•â•â•â•â•â•â• SETTINGS â•â•â•â•â•â•â•â•â•â•â•â• -->
     <section id="page-settings" class="page">
       <div class="settings-grid">
         <div class="card">
-          <h3>⏱ Crawler Schedule</h3>
+          <h3>Crawler Schedule</h3>
           <div class="form-group"><label>Crawl Interval (hours)</label><input type="number" id="set-interval" min="1" max="24" value="6"/></div>
           <div class="form-group"><label>Remind before deadline (hours)</label><input type="number" id="set-reminder" min="1" max="72" value="30"/></div>
           <div class="form-group row"><label><input type="checkbox" id="set-notif-enabled" checked/> Enable Notifications</label></div>
           <div class="form-group row"><label><input type="checkbox" id="set-sound-enabled" checked/> Enable Sound</label></div>
-          <button onclick="saveGeneralSettings()" class="btn-primary">💾 Save</button>
+          <button onclick="saveGeneralSettings()" class="btn-primary">Save</button>
         </div>
         <div class="card">
-          <h3>🏷 Garment Keywords</h3>
+          <h3>Garment Keywords</h3>
           <p class="help-text">One keyword per line. The crawler captures any bid matching these.</p>
           <textarea id="set-keywords" rows="14"></textarea>
-          <button onclick="saveKeywords()" class="btn-primary" style="margin-top:10px">💾 Save Keywords</button>
+          <button onclick="saveKeywords()" class="btn-primary" style="margin-top:10px">Save Keywords</button>
         </div>
         <div class="card full-width">
-          <h3>🔑 Site Credentials</h3>
+          <h3>Site Credentials</h3>
           <div id="credentials-list" class="cred-grid"></div>
-          <button onclick="saveCredentials()" class="btn-primary">💾 Save Credentials</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+            <button onclick="addSite()" class="btn-primary" style="background:#475569;">+ Add Site / Link</button>
+            <button onclick="saveCredentials()" class="btn-primary">Save Credentials</button>
+          </div>
+          <p class="help-text" style="margin-top:8px;">Add any tender website URL. Custom sites are crawled using the generic crawler (garment-keyword matching).</p>
+        </div>
+                <div class="card full-width">
+          <h3>Messaging & Reporting (Telegram / WhatsApp)</h3>
+          <p class="help-text">Send Excel reports to your team. Telegram can send the Excel file directly to a group/channel. WhatsApp share opens WhatsApp with a ready summary (attach the downloaded Excel). For full WhatsApp automation, use Cloud API mode.</p>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:10px;">
+            <div style="border:1px solid #e2e8f0;border-radius:8px;padding:12px;">
+              <h4 style="margin:0 0 8px 0;color:#229ED9;">Telegram</h4>
+              <div class="form-group row"><label><input type="checkbox" id="set-tg-enabled"/> Enable Telegram</label></div>
+              <div class="form-group"><label>Bot Token</label><input type="password" id="set-tg-token" placeholder="123456:ABC..."/></div>
+              <div class="form-group"><label>Chat / Group ID</label><input type="text" id="set-tg-chat" placeholder="-1001234567890"/></div>
+              <div class="form-group row"><label><input type="checkbox" id="set-tg-auto-new"/> Auto-send alert when new bids found</label></div>
+              <p class="help-text">Create a bot with @BotFather, add it to your group, then use the group chat ID.</p>
+            </div>
+            <div style="border:1px solid #e2e8f0;border-radius:8px;padding:12px;">
+              <h4 style="margin:0 0 8px 0;color:#16a34a;">WhatsApp</h4>
+              <div class="form-group row"><label><input type="checkbox" id="set-wa-enabled" checked/> Enable WhatsApp share</label></div>
+              <div class="form-group"><label>Mode</label>
+                <select id="set-wa-mode">
+                  <option value="link">Share link (no API setup)</option>
+                  <option value="cloud">Cloud API (auto send)</option>
+                </select>
+              </div>
+              <div class="form-group"><label>Default phone / group target (optional)</label><input type="text" id="set-wa-to" placeholder="e.g. 2519XXXXXXXX"/></div>
+              <div class="form-group"><label>Cloud API Phone Number ID</label><input type="text" id="set-wa-phone-id" placeholder="(Cloud API mode)"/></div>
+              <div class="form-group"><label>Cloud API Access Token</label><input type="password" id="set-wa-token" placeholder="(Cloud API mode)"/></div>
+              <div class="form-group row"><label><input type="checkbox" id="set-wa-auto-new"/> Auto-send alert for new bids (Cloud API only)</label></div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
+            <button onclick="saveMessagingSettings()" class="btn-primary">Save Messaging Settings</button>
+            <button onclick="testTelegramReport()" class="btn-secondary" style="background:#229ED9;color:#fff;border-color:#1c8ac0">Send Test Telegram Summary</button>
+            <button onclick="shareWhatsAppReport()" class="btn-secondary" style="background:#25D366;color:#fff;border-color:#1fb457">Open WhatsApp Share</button>
+          </div>
         </div>
         <div class="card full-width">
-          <h3>📜 Crawl Logs</h3>
+          <h3>Crawl Logs</h3>
           <div id="crawl-logs"></div>
         </div>
         <div class="card full-width" style="background:linear-gradient(135deg, #0f172a 0%, #1e293b 100%);color:#f8fafc;border:1px solid #334155">
           <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
             <img src="/static/favicon.svg?v=2.2" alt="BidScouter Logo" style="width:56px;height:56px;border-radius:12px"/>
             <div style="flex:1">
-              <h3 style="color:#f8fafc;margin:0 0 4px 0;font-size:17px">BidScouter — Ethiopian Garment Tender Intelligence</h3>
+              <h3 style="color:#f8fafc;margin:0 0 4px 0;font-size:17px">BidScouter â€” Ethiopian Garment Tender Intelligence</h3>
               <p style="color:#94a3b8;font-size:13px;margin:0 0 6px 0">Automated procurement surveillance and application pipeline manager for garment factories.</p>
               <div style="display:flex;gap:16px;font-size:12px;color:#cbd5e1;flex-wrap:wrap">
-                <span>⚡ Powered by <strong>Fashion-Flow 2026</strong></span>
-                <span>👤 Created by <strong>Enquzer Getachew</strong></span>
-                <span>🎯 Version <strong>2.2 (2026 Edition)</strong></span>
+                <span>Powered by <strong>GarmentFlow 2026</strong></span>
+                <span>Created by <strong>Enquzer Getachew</strong></span>
+                <span>Version <strong>2.2 (2026 Edition)</strong></span>
               </div>
             </div>
           </div>
@@ -336,27 +386,27 @@
     </section>
   </main>
 
-  <!-- ════════════ BID DETAIL MODAL ════════════ -->
+  <!-- â•â•â•â•â•â•â•â•â•â•â•â• BID DETAIL MODAL â•â•â•â•â•â•â•â•â•â•â•â• -->
   <div id="bid-modal" class="modal-overlay" onclick="closeModalOverlay(event)">
     <div class="modal-box" id="modal-box">
-      <button class="modal-close" onclick="closeModal()">✕</button>
+      <button class="modal-close" onclick="closeModal()">âœ•</button>
       <div id="modal-content"></div>
     </div>
   </div>
 
-  <!-- ════════════ STATUS UPDATE MODAL ════════════ -->
+  <!-- â•â•â•â•â•â•â•â•â•â•â•â• STATUS UPDATE MODAL â•â•â•â•â•â•â•â•â•â•â•â• -->
   <div id="status-modal" class="modal-overlay" onclick="closeStatusModalOverlay(event)">
     <div class="modal-box small">
-      <button class="modal-close" onclick="closeStatusModal()">✕</button>
+      <button class="modal-close" onclick="closeStatusModal()">âœ•</button>
       <h3 style="margin-bottom:14px">Update Application Status</h3>
       <div id="status-modal-content"></div>
     </div>
   </div>
 
-  <!-- ════════════ REQUIRED DOCUMENTS MODAL ════════════ -->
+  <!-- â•â•â•â•â•â•â•â•â•â•â•â• REQUIRED DOCUMENTS MODAL â•â•â•â•â•â•â•â•â•â•â•â• -->
   <div id="docs-modal" class="modal-overlay" onclick="closeDocsModalOverlay(event)">
     <div class="modal-box medium" id="docs-modal-box" style="max-width:780px">
-      <button class="modal-close" onclick="closeDocsModal()">✕</button>
+      <button class="modal-close" onclick="closeDocsModal()">âœ•</button>
       <div id="docs-modal-content"></div>
     </div>
   </div>
@@ -365,6 +415,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
-  <script src="/static/js/app.js?v=2.2"></script>
+  <script src="/static/js/app.js?v=2.4"></script>
 </body>
 </html>
+

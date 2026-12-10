@@ -4,6 +4,7 @@ Handles simple HTML tender listing pages.
 """
 import logging
 from typing import List
+from urllib.parse import quote, urljoin
 from .base import (
     BaseCrawler, BidData, is_garment_related, detect_category,
     extract_amount, extract_security_type, extract_phones,
@@ -26,27 +27,57 @@ class GenericNewsCrawler(BaseCrawler):
         results = []
         with self.get_client() as client:
             soup = self.fetch(client, self.base_url)
-            if not soup:
-                return []
-            bids = self._parse(soup, client)
-            results.extend(bids)
+            if soup:
+                bids = self._parse(soup, client)
+                results.extend(bids)
 
-            # Follow pagination (up to 5 pages)
-            for page in range(2, 6):
-                for pg_url in [
-                    f"{self.base_url}?page={page}",
-                    f"{self.base_url}/page/{page}",
-                    f"{self.base_url}?p={page}",
-                ]:
-                    s = self.fetch(client, pg_url)
-                    if s:
-                        extra = self._parse(s, client)
-                        if not extra:
+                # Follow pagination (up to 5 pages)
+                base = self.base_url.rstrip('/')
+                for page in range(2, 6):
+                    for pg_url in [
+                        f"{base}?page={page}",
+                        f"{base}/page/{page}",
+                        f"{base}?p={page}",
+                    ]:
+                        s = self.fetch(client, pg_url)
+                        if s:
+                            extra = self._parse(s, client)
+                            if not extra:
+                                break
+                            results.extend(extra)
                             break
-                        results.extend(extra)
-                        break
+
+            # Keyword search probes (helps sites where garment bids aren't on the front page)
+            results.extend(self._search_probes(client))
 
         return self._deduplicate(results)
+
+    def _search_probes(self, client) -> List[BidData]:
+        probes = []
+        base = (self.base_url or "").rstrip("/")
+        if not base:
+            return probes
+        keywords = ["uniform", "garment", "textile", "sportswear"]
+        patterns = [
+            base + "/tenders?q={kw}",
+            base + "/?q={kw}",
+            base + "/search?q={kw}",
+            base + "?q={kw}",
+        ]
+        tried = set()
+        for kw in keywords:
+            for pat in patterns:
+                url = pat.format(kw=quote(kw))
+                if url in tried or url == self.base_url:
+                    continue
+                tried.add(url)
+                soup = self.fetch(client, url)
+                if not soup:
+                    continue
+                found = self._parse(soup, client)
+                if found:
+                    probes.extend(found)
+        return probes
 
     def _parse(self, soup, client) -> List[BidData]:
         bids = []
@@ -65,7 +96,7 @@ class GenericNewsCrawler(BaseCrawler):
                     bid = BidData()
                     bid.title = text[:200]
                     href = a["href"]
-                    bid.source_url = href if href.startswith("http") else self.base_url + href
+                    bid.source_url = href if href.startswith("http") else urljoin(self.base_url.rstrip('/') + '/', href)
                     bid.source_site = self.site_name
                     bid.source_site_id = self.site_id
                     bid.category = detect_category(text)

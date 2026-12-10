@@ -6,13 +6,15 @@ import json
 import logging
 import os
 import sys
+import base64
+import secrets
 from datetime import datetime, timedelta
 from typing import List, Optional
 
 from io import BytesIO
-from fastapi import FastAPI, Depends, Query, HTTPException, BackgroundTasks
+from fastapi import FastAPI, Depends, Query, HTTPException, BackgroundTasks, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse
+from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -30,17 +32,26 @@ from backend.notifier import notify_new_bids, notify_deadline_reminder, notify_c
 from backend.linkchecker import check_all_links
 from backend.document_requirements import get_required_documents_for_bid, get_docs_summary_for_bid
 
+from backend.messenger import (
+    get_messaging_settings, build_bids_report_summary, build_new_bids_message,
+    send_telegram_message, send_telegram_document, build_whatsapp_link,
+    send_whatsapp_cloud_message,
+)
+
+_log_handlers = [
+    logging.FileHandler(
+        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                     "logs", "bidscouter.log"),
+        encoding="utf-8",
+    ),
+]
+# Avoid crashing under pythonw.exe where stdout/stderr are None.
+if sys.stderr is not None:
+    _log_handlers.insert(0, logging.StreamHandler())
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(name)s %(levelname)s %(message)s",
-    handlers=[
-        logging.StreamHandler(),
-        logging.FileHandler(
-            os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                         "logs", "bidscouter.log"),
-            encoding="utf-8",
-        ),
-    ],
+    handlers=_log_handlers,
 )
 logger = logging.getLogger("bidscouter.main")
 
@@ -49,14 +60,49 @@ FRONTEND_DIR = os.path.join(BASE_DIR, "frontend")
 SETTINGS_PATH = os.path.join(BASE_DIR, "config", "settings.json")
 
 app = FastAPI(title="BidScouter API", version="2.0.0")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+# CORS: set BIDSCOUTER_CORS_ORIGINS=https://yourdomain.com (comma-separated) for production
+_cors_origins = [o.strip() for o in os.environ.get("BIDSCOUTER_CORS_ORIGINS", "*").split(",") if o.strip()]
+app.add_middleware(CORSMiddleware, allow_origins=_cors_origins, allow_methods=["*"], allow_headers=["*"])
+
+# Optional Basic Auth for internet deployment (set both env vars to enable)
+AUTH_USER = os.environ.get("BIDSCOUTER_USER", "")
+AUTH_PASS = os.environ.get("BIDSCOUTER_PASS", "")
+
+
+@app.middleware("http")
+async def basic_auth_middleware(request: Request, call_next):
+    if not AUTH_USER or not AUTH_PASS:
+        return await call_next(request)
+    # allow favicon without auth prompt noise
+    if request.url.path == "/favicon.ico":
+        return await call_next(request)
+    auth = request.headers.get("authorization", "")
+    if auth.lower().startswith("basic "):
+        try:
+            decoded = base64.b64decode(auth.split(" ", 1)[1]).decode("utf-8")
+            user, pwd = decoded.split(":", 1)
+            if secrets.compare_digest(user, AUTH_USER) and secrets.compare_digest(pwd, AUTH_PASS):
+                return await call_next(request)
+        except Exception:
+            pass
+    return Response(
+        "Authentication required",
+        status_code=401,
+        headers={"WWW-Authenticate": 'Basic realm="BidScouter"'},
+    )
+
 app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
 
 
 @app.on_event("startup")
 async def on_startup():
     init_db()
-    start_scheduler()
+    disable_scheduler = os.environ.get("BIDSCOUTER_DISABLE_SCHEDULER", "").strip().lower() in ("1", "true", "yes")
+    if not disable_scheduler:
+        start_scheduler()
+    else:
+        logger.info("Scheduler disabled by BIDSCOUTER_DISABLE_SCHEDULER.")
     logger.info("BidScouter v2 started.")
 
 
@@ -142,6 +188,37 @@ class DocumentsUpdate(BaseModel):
 
 # ─── Bids API ─────────────────────────────────────────────────────────────────
 
+def _parse_date(s: str):
+    if not s:
+        return None
+    try:
+        return datetime.strptime(s.strip()[:10], "%Y-%m-%d")
+    except Exception:
+        return None
+
+
+def _apply_deadline_filters(q, *, days: int = 0, show_expired: bool = False,
+                            deadline_from: str = "", deadline_to: str = ""):
+    df = _parse_date(deadline_from)
+    dt = _parse_date(deadline_to)
+    # when a specific range is given, respect it exactly (inclusive end-of-day)
+    if df:
+        q = q.filter(Bid.deadline != None, Bid.deadline >= df)
+    if dt:
+        end = dt + timedelta(days=1) - timedelta(seconds=1)
+        q = q.filter(Bid.deadline != None, Bid.deadline <= end)
+    if not df and not dt:
+        # legacy/default behaviour
+        if not show_expired:
+            q = q.filter(or_(Bid.deadline == None, Bid.deadline >= datetime.utcnow()))
+        if days > 0:
+            q = q.filter(or_(Bid.deadline == None, Bid.deadline <= datetime.utcnow() + timedelta(days=days)))
+    elif not show_expired and not df:
+        # only upper bound given: optionally hide expired past items
+        q = q.filter(Bid.deadline != None)
+    return q
+
+
 @app.get("/api/bids", response_model=List[BidOut])
 def get_bids(
     db: Session = Depends(get_db),
@@ -152,18 +229,16 @@ def get_bids(
     sort_by: str = Query("deadline"),
     sort_dir: str = Query("asc"),
     days: int = Query(0),
+    deadline_from: str = Query("", description="Filter deadline from YYYY-MM-DD (inclusive)"),
+    deadline_to: str = Query("", description="Filter deadline to YYYY-MM-DD (inclusive)"),
     show_expired: bool = Query(False),
     hide_dead_links: bool = Query(False),
     limit: int = Query(500),
     offset: int = Query(0),
 ):
     q = db.query(Bid)
-
-    if not show_expired:
-        q = q.filter(or_(Bid.deadline == None, Bid.deadline >= datetime.utcnow()))
-
-    if days > 0:
-        q = q.filter(Bid.deadline <= datetime.utcnow() + timedelta(days=days))
+    q = _apply_deadline_filters(q, days=days, show_expired=show_expired,
+                                deadline_from=deadline_from, deadline_to=deadline_to)
 
     if search:
         like = f"%{search}%"
@@ -171,6 +246,7 @@ def get_bids(
             Bid.title.ilike(like), Bid.company.ilike(like),
             Bid.category.ilike(like), Bid.location.ilike(like),
             Bid.bid_number.ilike(like), Bid.raw_text.ilike(like),
+            Bid.source_site.ilike(like), Bid.source_site_id.ilike(like),
         ))
 
     if category:
@@ -211,25 +287,27 @@ def export_bids_excel(
     sort_by: str = Query("deadline"),
     sort_dir: str = Query("asc"),
     days: int = Query(0),
+    deadline_from: str = Query(""),
+    deadline_to: str = Query(""),
     show_expired: bool = Query(True),
     hide_dead_links: bool = Query(False),
 ):
-    """Export garment bids directly to formatted Excel workbook (.xlsx)."""
+    """Export garment bids to a print-ready formatted Excel workbook (.xlsx)."""
     import openpyxl
     from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
     from openpyxl.utils import get_column_letter
+    from openpyxl.drawing.image import Image as XLImage
 
     q = db.query(Bid)
-    if not show_expired:
-        q = q.filter(or_(Bid.deadline == None, Bid.deadline >= datetime.utcnow()))
-    if days > 0:
-        q = q.filter(Bid.deadline <= datetime.utcnow() + timedelta(days=days))
+    q = _apply_deadline_filters(q, days=days, show_expired=show_expired,
+                                deadline_from=deadline_from, deadline_to=deadline_to)
     if search:
         like = f"%{search}%"
         q = q.filter(or_(
             Bid.title.ilike(like), Bid.company.ilike(like),
             Bid.category.ilike(like), Bid.location.ilike(like),
             Bid.bid_number.ilike(like), Bid.raw_text.ilike(like),
+            Bid.source_site.ilike(like), Bid.source_site_id.ilike(like),
         ))
     if category:
         q = q.filter(Bid.category.ilike(f"%{category}%"))
@@ -257,33 +335,129 @@ def export_bids_excel(
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = "Garment Bids"
-    ws.views.sheetView[0].showGridLines = True
+    ws.sheet_view.showGridLines = False
 
     headers = [
-        "Status", "Bid Title", "Ref / Bid No", "Procuring Company / Entity",
+        "No.", "Status", "Bid Title", "Ref / Bid No", "Procuring Company / Entity",
         "Category", "Deadline", "Posted Date", "Doc Fee (ETB)",
         "Security Type", "Security Amount (ETB)", "Location / Apply At",
         "Contact Phone", "Contact Email", "Link Health", "Original Portal URL",
-        "Source Site", "Milestones & Notes", "Required Documents Checklist"
+        "Source Site", "Milestones & Notes"
     ]
-    ws.append(headers)
+    last_col = len(headers)
+    last_letter = get_column_letter(last_col)
 
-    # Style Header Row
+    # --- Brand / print styles ---
+    brand_fill = PatternFill(start_color="0F2D5C", end_color="0F2D5C", fill_type="solid")
+    brand_fill2 = PatternFill(start_color="1E3A8A", end_color="1E3A8A", fill_type="solid")
+    accent_fill = PatternFill(start_color="E8F1FF", end_color="E8F1FF", fill_type="solid")
     header_fill = PatternFill(start_color="1E3A8A", end_color="1E3A8A", fill_type="solid")
     header_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
-    thin_border = Border(
-        left=Side(style='thin', color='E2E8F0'),
-        right=Side(style='thin', color='E2E8F0'),
-        top=Side(style='thin', color='CBD5E1'),
-        bottom=Side(style='thin', color='CBD5E1')
-    )
+    title_font = Font(name="Calibri", size=18, bold=True, color="FFFFFF")
+    sub_font = Font(name="Calibri", size=10, color="D6E4FF")
+    meta_font = Font(name="Calibri", size=9, color="D6E4FF", italic=True)
+    thin = Side(style="thin", color="CBD5E1")
+    med = Side(style="medium", color="1E3A8A")
+    thin_border = Border(left=thin, right=thin, top=thin, bottom=thin)
+    alt_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
 
-    ws.row_dimensions[1].height = 28
-    for col_num in range(1, len(headers) + 1):
-        cell = ws.cell(row=1, column=col_num)
+    status_fills = {
+        "not_applied": PatternFill(start_color="F1F5F9", end_color="F1F5F9", fill_type="solid"),
+        "doc_purchased": PatternFill(start_color="FEF3C7", end_color="FEF3C7", fill_type="solid"),
+        "cpo_delivered": PatternFill(start_color="DBEAFE", end_color="DBEAFE", fill_type="solid"),
+        "applied": PatternFill(start_color="DCFCE7", end_color="DCFCE7", fill_type="solid"),
+        "sample_delivered": PatternFill(start_color="E0E7FF", end_color="E0E7FF", fill_type="solid"),
+        "secured": PatternFill(start_color="BBF7D0", end_color="BBF7D0", fill_type="solid"),
+        "failed": PatternFill(start_color="FEE2E2", end_color="FEE2E2", fill_type="solid"),
+        "cancelled": PatternFill(start_color="F3F4F6", end_color="F3F4F6", fill_type="solid"),
+    }
+    status_fonts = {
+        "secured": Font(name="Calibri", size=10, bold=True, color="166534"),
+        "failed": Font(name="Calibri", size=10, bold=True, color="B91C1C"),
+        "applied": Font(name="Calibri", size=10, bold=True, color="166534"),
+        "doc_purchased": Font(name="Calibri", size=10, bold=True, color="92400E"),
+        "cpo_delivered": Font(name="Calibri", size=10, bold=True, color="1D4ED8"),
+        "sample_delivered": Font(name="Calibri", size=10, bold=True, color="3730A3"),
+        "cancelled": Font(name="Calibri", size=10, color="6B7280"),
+        "not_applied": Font(name="Calibri", size=10, color="334155"),
+    }
+
+    # --- Header block (rows 1-3) ---
+    ws.row_dimensions[1].height = 34
+    ws.row_dimensions[2].height = 18
+    ws.row_dimensions[3].height = 18
+    for r in range(1, 4):
+        for c in range(1, last_col + 1):
+            cell = ws.cell(row=r, column=c)
+            cell.fill = brand_fill if r == 1 else brand_fill2
+            cell.font = sub_font
+
+    # Logo
+    logo_path = os.path.join(BASE_DIR, "frontend", "img", "logo.png")
+    if os.path.exists(logo_path):
+        try:
+            img = XLImage(logo_path)
+            img.height = 58
+            img.width = 58
+            img.anchor = "A1"
+            ws.add_image(img)
+        except Exception:
+            pass
+
+    ws.merge_cells(start_row=1, start_column=2, end_row=1, end_column=last_col - 3)
+    tcell = ws.cell(row=1, column=2)
+    tcell.value = "BidScouter ? Ethiopian Garment Tender Tracker"
+    tcell.font = title_font
+    tcell.alignment = Alignment(horizontal="left", vertical="center")
+    tcell.fill = brand_fill
+
+    ws.merge_cells(start_row=1, start_column=last_col - 2, end_row=1, end_column=last_col)
+    rcell = ws.cell(row=1, column=last_col - 2)
+    rcell.value = f"Generated: {datetime.utcnow().strftime('%Y-%m-%d %H:%M')} UTC"
+    rcell.font = meta_font
+    rcell.alignment = Alignment(horizontal="right", vertical="center")
+    rcell.fill = brand_fill
+
+    ws.merge_cells(start_row=2, start_column=2, end_row=2, end_column=10)
+    s1 = ws.cell(row=2, column=2)
+    s1.value = "Powered by GarmentFlow 2026  |  Created by Enquzer Getachew"
+    s1.font = sub_font
+    s1.alignment = Alignment(horizontal="left", vertical="center")
+    s1.fill = brand_fill2
+
+    ws.merge_cells(start_row=2, start_column=11, end_row=2, end_column=last_col)
+    s2 = ws.cell(row=2, column=11)
+    s2.value = f"Total bids: {len(bids)}  |  Export: {'All' if show_expired else 'Active only'}"
+    s2.font = sub_font
+    s2.alignment = Alignment(horizontal="right", vertical="center")
+    s2.fill = brand_fill2
+
+    # Filter summary row
+    filters = []
+    if search: filters.append(f"Search: {search}")
+    if category: filters.append(f"Category: {category}")
+    if site: filters.append(f"Site: {site}")
+    if app_status: filters.append(f"Status: {app_status}")
+    if days > 0: filters.append(f"Within: {days} days")
+    if hide_dead_links: filters.append("Hide dead links")
+    filter_text = "Filters: " + (" | ".join(filters) if filters else "None (all bids)")
+
+    ws.merge_cells(start_row=3, start_column=1, end_row=3, end_column=last_col)
+    fcell = ws.cell(row=3, column=1)
+    fcell.value = filter_text
+    fcell.font = Font(name="Calibri", size=9, italic=True, color="E2E8F0")
+    fcell.alignment = Alignment(horizontal="left", vertical="center")
+    fcell.fill = brand_fill2
+
+    # --- Table header (row 4) ---
+    header_row = 4
+    ws.row_dimensions[header_row].height = 26
+    for col_num, h in enumerate(headers, start=1):
+        cell = ws.cell(row=header_row, column=col_num, value=h)
         cell.fill = header_fill
         cell.font = header_font
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        cell.border = Border(left=thin, right=thin, top=med, bottom=med)
 
     status_labels = {
         "not_applied": "Not Applied",
@@ -291,97 +465,146 @@ def export_bids_excel(
         "cpo_delivered": "CPO Delivered",
         "applied": "Applied",
         "sample_delivered": "Sample Delivered",
-        "secured": "Secured ✅",
-        "failed": "Failed ❌",
-        "cancelled": "Cancelled 🚫",
+        "secured": "Secured",
+        "failed": "Failed",
+        "cancelled": "Cancelled",
     }
 
-    alt_fill = PatternFill(start_color="F8FAFC", end_color="F8FAFC", fill_type="solid")
-
-    for row_idx, b in enumerate(bids, start=2):
-        deadline_str = b.deadline.strftime("%Y-%m-%d %H:%M") if b.deadline else "—"
-        posted_str = b.posted_date.strftime("%Y-%m-%d %H:%M") if b.posted_date else "—"
+    for i, b in enumerate(bids, start=1):
+        row_idx = header_row + i
+        deadline_str = b.deadline.strftime("%Y-%m-%d %H:%M") if b.deadline else "-"
+        posted_str = b.posted_date.strftime("%Y-%m-%d %H:%M") if b.posted_date else "-"
         fee_val = float(b.registration_fee) if b.registration_fee else ""
         sec_val = float(b.bid_security_amount) if b.bid_security_amount else ""
-        st_label = status_labels.get(b.application_status, b.application_status)
-
-        # Build comprehensive required document checklist string for this bid
-        b_docs = get_required_documents_for_bid(b)
-        docs_summary_cell = "\n".join([
-            f"{'[✓]' if d.get('is_prepared') else '[ ]'} {d['title']}: {d['description']}"
-            for d in b_docs
-        ])
+        st_key = (b.application_status or "not_applied").strip()
+        st_label = status_labels.get(st_key, st_key)
 
         row_data = [
+            i,
             st_label,
-            b.title or "—",
-            b.bid_number or "—",
-            b.company or "—",
+            b.title or "-",
+            b.bid_number or "-",
+            b.company or "-",
             b.category or "Garment",
             deadline_str,
             posted_str,
             fee_val,
-            b.bid_security_type or "—",
+            b.bid_security_type or "-",
             sec_val,
-            b.location or "—",
-            b.contact_phone or "—",
-            b.contact_email or "—",
+            b.location or "-",
+            b.contact_phone or "-",
+            b.contact_email or "-",
             (b.link_status or "valid").capitalize(),
             b.source_url or "",
             b.source_site or "e-GP",
             b.application_notes or "",
-            docs_summary_cell
         ]
-        ws.append(row_data)
-        ws.row_dimensions[row_idx].height = 22
+        for col_num, value in enumerate(row_data, start=1):
+            ws.cell(row=row_idx, column=col_num, value=value)
 
-        is_alt = (row_idx % 2 == 0)
-        for col_num in range(1, len(headers) + 1):
+        ws.row_dimensions[row_idx].height = 20
+        is_alt = (i % 2 == 0)
+        for col_num in range(1, last_col + 1):
             cell = ws.cell(row=row_idx, column=col_num)
             cell.font = Font(name="Calibri", size=10)
             cell.border = thin_border
-            if is_alt:
-                cell.fill = alt_fill
+            cell.fill = alt_fill if is_alt else PatternFill(fill_type=None)
 
-            # Alignments & formatting
-            if col_num in [1, 5, 6, 7, 14]:
-                cell.alignment = Alignment(horizontal="center", vertical="top")
-            elif col_num in [8, 10]:
-                cell.alignment = Alignment(horizontal="right", vertical="top")
-                if cell.value != "":
-                    cell.number_format = "#,##0.00"
-            elif col_num in [2, 4, 11, 17, 18]:
+            # Alignment & formats
+            if col_num in (1, 2, 6, 7, 8, 9, 10, 11, 15):
+                cell.alignment = Alignment(horizontal="center", vertical="top", wrap_text=True)
+            elif col_num in (3, 5, 12, 18):
                 cell.alignment = Alignment(horizontal="left", vertical="top", wrap_text=True)
-            elif col_num == 15 and b.source_url:
-                cell.hyperlink = b.source_url
-                cell.font = Font(name="Calibri", size=10, color="2563EB", underline="single")
-                cell.alignment = Alignment(horizontal="left", vertical="top")
             else:
-                cell.alignment = Alignment(horizontal="left", vertical="top")
+                cell.alignment = Alignment(horizontal="left", vertical="top", wrap_text=True)
 
-    # Auto-adjust column widths
-    for col in ws.columns:
-        col_letter = get_column_letter(col[0].column)
-        max_len = 0
-        for cell in col:
-            val_str = str(cell.value or "")
-            if len(val_str) > max_len:
-                max_len = len(val_str)
-        ws.column_dimensions[col_letter].width = max(13, min(max_len + 3, 50))
+            if col_num in (9, 11) and cell.value != "":
+                cell.number_format = '#,##0.00'
 
-    ws.freeze_panes = "A2"
-    ws.auto_filter.ref = ws.dimensions
+            # Status color
+            if col_num == 2:
+                cell.fill = status_fills.get(st_key, alt_fill if is_alt else PatternFill(fill_type=None))
+                cell.font = status_fonts.get(st_key, Font(name="Calibri", size=10, bold=True))
+                cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+
+            # Deadline highlight for upcoming/past
+            if col_num == 7 and b.deadline:
+                try:
+                    now = datetime.utcnow()
+                    if b.deadline < now:
+                        cell.font = Font(name="Calibri", size=10, color="B91C1C")
+                    elif b.deadline <= now + timedelta(hours=30):
+                        cell.font = Font(name="Calibri", size=10, bold=True, color="B45309")
+                except Exception:
+                    pass
+
+            # URL as hyperlink
+            if col_num == 16 and b.source_url:
+                cell.hyperlink = b.source_url
+                cell.value = "Open Link"
+                cell.font = Font(name="Calibri", size=10, color="2563EB", underline="single")
+                cell.alignment = Alignment(horizontal="center", vertical="top")
+
+    # --- Column widths (print-friendly) ---
+    widths = {
+        1: 5,   # No
+        2: 14,  # Status
+        3: 42,  # Title
+        4: 18,  # Ref
+        5: 30,  # Company
+        6: 14,  # Category
+        7: 17,  # Deadline
+        8: 17,  # Posted
+        9: 12,  # Doc fee
+        10: 14, # Security type
+        11: 14, # Security amount
+        12: 28, # Location
+        13: 16, # Phone
+        14: 24, # Email
+        15: 10, # Link health
+        16: 12, # URL
+        17: 24, # Source
+        18: 36, # Notes
+    }
+    for col_num, w in widths.items():
+        ws.column_dimensions[get_column_letter(col_num)].width = w
+
+    # --- Print setup ---
+    ws.freeze_panes = ws.cell(row=header_row + 1, column=1)
+    ws.auto_filter.ref = f"A{header_row}:{last_letter}{header_row + len(bids)}"
+    ws.print_title_rows = f"{header_row}:{header_row}"
+    ws.print_title_cols = "A:B"
+    ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.page_setup.fitToPage = True
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+    ws.page_margins.left = 0.3
+    ws.page_margins.right = 0.3
+    ws.page_margins.top = 0.6
+    ws.page_margins.bottom = 0.6
+    ws.page_margins.header = 0.2
+    ws.page_margins.footer = 0.2
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    try:
+        ws.oddFooter.center.text = "BidScouter | Powered by GarmentFlow 2026 | Created by Enquzer Getachew | Page &P of &N"
+        ws.oddHeader.right.text = "&D &T"
+    except Exception:
+        pass
+
+    # Footer note row
+    footer_row = header_row + len(bids) + 2
+    ws.merge_cells(start_row=footer_row, start_column=1, end_row=footer_row, end_column=8)
+    foot = ws.cell(row=footer_row, column=1)
+    foot.value = "Powered by GarmentFlow 2026  |  Created by Enquzer Getachew  |  BidScouter Garment Tender Tracker"
+    foot.font = Font(name="Calibri", size=9, italic=True, color="1E3A8A")
+    foot.alignment = Alignment(horizontal="left", vertical="center")
 
     # Credits & Metadata
     wb.properties.creator = "Enquzer Getachew"
-    wb.properties.title = "BidScouter — Ethiopian Garment Tender Tracker"
-    wb.properties.description = "Powered by Fashion-Flow 2026. Created by Enquzer Getachew."
-    wb.properties.company = "Fashion-Flow 2026"
-
-    footer_row = len(bids) + 3
-    footer_cell = ws.cell(row=footer_row, column=1)
-    footer_cell.value = "⚡ Powered by Fashion-Flow 2026 • 👤 Created by Enquzer Getachew"
-    footer_cell.font = Font(name="Calibri", size=10, italic=True, bold=True, color="1E3A8A")
+    wb.properties.title = "BidScouter - Ethiopian Garment Tender Tracker"
+    wb.properties.description = "Powered by GarmentFlow 2026. Created by Enquzer Getachew."
+    wb.properties.company = "GarmentFlow 2026"
 
     output = BytesIO()
     wb.save(output)
@@ -609,7 +832,15 @@ def get_settings():
         data = json.load(f)
     for site in data.get("credentials", {}).get("sites", []):
         if site.get("password"):
-            site["password"] = "••••••••"
+            site["password"] = "********"
+    # mask messaging secrets
+    msg = data.get("messaging", {}) or {}
+    tg = msg.get("telegram", {}) or {}
+    if tg.get("bot_token"):
+        tg["bot_token"] = "********"
+    wa = msg.get("whatsapp", {}) or {}
+    if wa.get("access_token"):
+        wa["access_token"] = "********"
     return data
 
 
@@ -619,11 +850,27 @@ def update_settings(payload: dict):
         current = json.load(f)
     if "credentials" in payload:
         for ns in payload["credentials"].get("sites", []):
-            if ns.get("password") == "••••••••":
+            if ns.get("password") in ("********", "?" * 8):
                 for os_ in current.get("credentials", {}).get("sites", []):
                     if os_["id"] == ns["id"]:
                         ns["password"] = os_["password"]
                         break
+    # preserve masked messaging secrets
+    if "messaging" in payload:
+        cur_msg = current.get("messaging", {}) or {}
+        new_msg = payload.get("messaging", {}) or {}
+        cur_tg = cur_msg.get("telegram", {}) or {}
+        new_tg = new_msg.get("telegram", {}) or {}
+        if new_tg.get("bot_token") in ("********", "") and cur_tg.get("bot_token"):
+            # empty means keep? no - only mask means keep
+            pass
+        if new_tg.get("bot_token") == "********":
+            new_tg["bot_token"] = cur_tg.get("bot_token", "")
+        cur_wa = cur_msg.get("whatsapp", {}) or {}
+        new_wa = new_msg.get("whatsapp", {}) or {}
+        if new_wa.get("access_token") == "********":
+            new_wa["access_token"] = cur_wa.get("access_token", "")
+        payload["messaging"] = {"telegram": new_tg, "whatsapp": new_wa}
     current.update(payload)
     with open(SETTINGS_PATH, "w", encoding="utf-8") as f:
         json.dump(current, f, indent=2, ensure_ascii=False)
@@ -631,6 +878,90 @@ def update_settings(payload: dict):
     if new_hours:
         update_interval(int(new_hours))
     return {"ok": True}
+
+
+@app.get("/api/messaging/settings")
+def get_messaging_settings_api():
+    return get_messaging_settings()
+
+
+@app.post("/api/share/telegram")
+def share_telegram(
+    db: Session = Depends(get_db),
+    search: str = Query(""),
+    category: str = Query(""),
+    site: str = Query(""),
+    app_status: str = Query(""),
+    sort_by: str = Query("deadline"),
+    sort_dir: str = Query("asc"),
+    days: int = Query(0),
+    deadline_from: str = Query(""),
+    deadline_to: str = Query(""),
+    show_expired: bool = Query(True),
+    hide_dead_links: bool = Query(False),
+):
+    """Generate the Excel export and send it to configured Telegram chat."""
+    resp = export_bids_excel(db=db, search=search, category=category, site=site, app_status=app_status,
+                             sort_by=sort_by, sort_dir=sort_dir, days=days, deadline_from=deadline_from,
+                             deadline_to=deadline_to, show_expired=show_expired, hide_dead_links=hide_dead_links)
+    body = b""
+    if hasattr(resp, "body_iterator"):
+        for chunk in resp.body_iterator:
+            body += chunk if isinstance(chunk, (bytes, bytearray)) else str(chunk).encode()
+    if not body:
+        body = getattr(resp, "body", b"") or b""
+    if not body:
+        raise HTTPException(500, "Failed to generate Excel")
+    filename = f"bidscouter_garment_bids_{datetime.utcnow().strftime('%Y-%m-%d')}.xlsx"
+    summary = build_bids_report_summary(db, days=days, show_expired=show_expired,
+                                        deadline_from=deadline_from, deadline_to=deadline_to)
+    caption = summary[:900]
+    result = send_telegram_document(body, filename, caption=caption)
+    if not result.get("ok"):
+        raise HTTPException(400, str(result.get("error")))
+    return {"ok": True, "message": "Excel sent to Telegram"}
+
+
+@app.post("/api/share/whatsapp")
+def share_whatsapp(
+    db: Session = Depends(get_db),
+    days: int = Query(0),
+    deadline_from: str = Query(""),
+    deadline_to: str = Query(""),
+    show_expired: bool = Query(False),
+):
+    """Build a WhatsApp share link (and optionally send via Cloud API if configured)."""
+    cfg = get_messaging_settings().get("whatsapp", {})
+    summary = build_bids_report_summary(db, days=days, show_expired=show_expired,
+                                        deadline_from=deadline_from, deadline_to=deadline_to)
+    to = (cfg.get("to") or "").strip()
+    link = build_whatsapp_link(summary, to=to)
+    result = {"ok": True, "link": link, "mode": cfg.get("mode", "link")}
+    # If cloud mode is configured and enabled, also send message
+    if cfg.get("enabled") and cfg.get("mode") == "cloud":
+        sent = send_whatsapp_cloud_message(summary, to=to)
+        result["cloud_send"] = sent
+        if not sent.get("ok"):
+            # still return link as fallback
+            result["warning"] = sent.get("error")
+    return result
+
+
+@app.post("/api/report/telegram-summary")
+def report_telegram_summary(
+    db: Session = Depends(get_db),
+    days: int = Query(0),
+    deadline_from: str = Query(""),
+    deadline_to: str = Query(""),
+    show_expired: bool = Query(False),
+):
+    """Send a text summary report to Telegram."""
+    summary = build_bids_report_summary(db, days=days, show_expired=show_expired,
+                                        deadline_from=deadline_from, deadline_to=deadline_to)
+    result = send_telegram_message(summary)
+    if not result.get("ok"):
+        raise HTTPException(400, str(result.get("error")))
+    return {"ok": True, "message": "Summary sent to Telegram"}
 
 
 @app.get("/api/meta/statuses")

@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from ..database import SessionLocal, Bid, CrawlLog
 from .sites import SITE_CRAWLERS
 from .sites.base import BidData
+from .sites.generic import GenericNewsCrawler
 
 logger = logging.getLogger("bidscouter.engine")
 
@@ -47,14 +48,29 @@ def run_all_crawlers(notify_callback=None) -> dict:
             db.commit()
             logger.info(f"Purged {purged} outdated bids from prior periods.")
 
+        # Built-in crawlers + any custom sites added in settings.
+        jobs = []
+        seen_ids = set()
         for site_id, CrawlerClass in SITE_CRAWLERS.items():
-            cred = creds_map.get(site_id, {})
+            seen_ids.add(site_id)
+            jobs.append((site_id, CrawlerClass, creds_map.get(site_id, {}), CrawlerClass.site_name))
+        for cred in credentials_list:
+            sid = (cred.get("id") or "").strip()
+            if not sid or sid in seen_ids:
+                continue
+            seen_ids.add(sid)
+            jobs.append((sid, None, cred, (cred.get("name") or sid).strip()))
+
+        for site_id, CrawlerClass, cred, site_name in jobs:
             if not cred.get("enabled", True):
+                continue
+            # Skip custom sites with no URL.
+            if CrawlerClass is None and not (cred.get("url") or "").strip():
                 continue
 
             log = CrawlLog(
                 site_id=site_id,
-                site_name=CrawlerClass.site_name,
+                site_name=site_name,
                 started_at=datetime.utcnow(),
                 status="running",
             )
@@ -63,7 +79,18 @@ def run_all_crawlers(notify_callback=None) -> dict:
             db.refresh(log)
 
             try:
-                crawler = CrawlerClass(cred, crawler_cfg)
+                if CrawlerClass is None:
+                    crawler = GenericNewsCrawler(cred, crawler_cfg)
+                    crawler.site_id = site_id
+                    crawler.site_name = site_name
+                    crawler.base_url = (cred.get("url") or "").strip()
+                else:
+                    crawler = CrawlerClass(cred, crawler_cfg)
+                    # Allow overriding URL/name from settings for built-in sites too.
+                    if cred.get("url"):
+                        crawler.base_url = cred["url"].strip()
+                    if cred.get("name"):
+                        crawler.site_name = cred["name"].strip()
                 bids: List[BidData] = crawler.crawl()
                 new_count = _save_bids(db, bids)
                 total_new += new_count
@@ -75,14 +102,20 @@ def run_all_crawlers(notify_callback=None) -> dict:
                 db.commit()
 
                 summary["sites"].append({
-                    "site": CrawlerClass.site_name,
+                    "site": site_name,
                     "found": len(bids),
                     "new": new_count,
                 })
                 logger.info(f"[{site_id}] Found {len(bids)} bids, {new_count} new.")
 
                 if new_count > 0 and notify_callback:
-                    notify_callback(new_count, CrawlerClass.site_name)
+                    notify_callback(new_count, site_name)
+                if new_count > 0:
+                    try:
+                        from backend.messenger import maybe_auto_notify_new_bids
+                        maybe_auto_notify_new_bids(db, new_count, site_name)
+                    except Exception as me:
+                        logger.warning(f"[{site_id}] Auto-message failed: {me}")
 
             except Exception as e:
                 log.finished_at = datetime.utcnow()
