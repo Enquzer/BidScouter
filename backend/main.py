@@ -69,14 +69,20 @@ app = FastAPI(title="BidScouter API", version="2.0.0")
 _cors_origins = [o.strip() for o in os.environ.get("BIDSCOUTER_CORS_ORIGINS", "*").split(",") if o.strip()]
 app.add_middleware(CORSMiddleware, allow_origins=_cors_origins, allow_methods=["*"], allow_headers=["*"])
 
-# Optional Basic Auth for internet deployment (set both env vars to enable)
+# Public mode supports a shared public instance with restricted admin actions.
+PUBLIC_MODE = os.environ.get("BIDSCOUTER_PUBLIC_MODE", "").strip().lower() in ("1", "true", "yes")
 AUTH_USER = os.environ.get("BIDSCOUTER_USER", "")
 AUTH_PASS = os.environ.get("BIDSCOUTER_PASS", "")
 
 
+def require_private_mode(action: str = "This action"):
+    if PUBLIC_MODE:
+        raise HTTPException(403, f"{action} is disabled on this public shared instance.")
+
+
 @app.middleware("http")
 async def basic_auth_middleware(request: Request, call_next):
-    if not AUTH_USER or not AUTH_PASS:
+    if PUBLIC_MODE or not AUTH_USER or not AUTH_PASS:
         return await call_next(request)
     # allow favicon without auth prompt noise
     if request.url.path == "/favicon.ico":
@@ -119,6 +125,11 @@ async def on_shutdown():
 async def root():
     with open(os.path.join(FRONTEND_DIR, "index.html"), encoding="utf-8") as f:
         return f.read()
+
+
+@app.get("/api/app-config")
+def get_public_app_config():
+    return {"public_mode": PUBLIC_MODE}
 
 
 @app.get("/favicon.ico", include_in_schema=False)
@@ -824,6 +835,7 @@ def mark_all_read(db: Session = Depends(get_db)):
 
 @app.delete("/api/bids/{bid_id}")
 def delete_bid(bid_id: str, db: Session = Depends(get_db)):
+    require_private_mode("Bid deletion")
     bid = db.query(Bid).filter(Bid.id == bid_id).first()
     if bid:
         db.delete(bid)
@@ -846,6 +858,7 @@ def get_cpo_pending(db: Session = Depends(get_db)):
 
 @app.post("/api/crawl/now")
 async def crawl_now(background_tasks: BackgroundTasks):
+    require_private_mode("Manual crawling")
     def _run():
         run_all_crawlers(notify_callback=notify_new_bids)
         check_reminders(notify_callback=notify_deadline_reminder)
@@ -857,12 +870,14 @@ async def crawl_now(background_tasks: BackgroundTasks):
 @app.post("/api/links/check")
 async def check_links_now(background_tasks: BackgroundTasks):
     """Trigger link health check."""
+    require_private_mode("Manual link checking")
     background_tasks.add_task(check_all_links, 100)
     return {"status": "link check started"}
 
 
 @app.get("/api/crawl/logs")
 def get_crawl_logs(db: Session = Depends(get_db), limit: int = 50):
+    require_private_mode("Crawl logs")
     logs = db.query(CrawlLog).order_by(desc(CrawlLog.started_at)).limit(limit).all()
     return [{
         "id": l.id, "site_id": l.site_id, "site_name": l.site_name,
@@ -889,11 +904,16 @@ def get_settings():
     wa = msg.get("whatsapp", {}) or {}
     if wa.get("access_token"):
         wa["access_token"] = "********"
+    if PUBLIC_MODE:
+        # Public shared users do not need private crawler credentials or integrations.
+        data.pop("credentials", None)
+        data.pop("messaging", None)
     return data
 
 
 @app.put("/api/settings")
 def update_settings(payload: dict):
+    require_private_mode("Settings changes")
     with open(SETTINGS_PATH, encoding="utf-8") as f:
         current = json.load(f)
     if "credentials" in payload:
@@ -930,7 +950,19 @@ def update_settings(payload: dict):
 
 @app.get("/api/messaging/settings")
 def get_messaging_settings_api():
-    return get_messaging_settings()
+    settings = get_messaging_settings()
+    if PUBLIC_MODE:
+        return {
+            "telegram": {"enabled": False},
+            "whatsapp": {"enabled": False, "mode": "link"},
+        }
+    tg = settings.get("telegram", {})
+    wa = settings.get("whatsapp", {})
+    if tg.get("bot_token"):
+        tg["bot_token"] = "********"
+    if wa.get("access_token"):
+        wa["access_token"] = "********"
+    return settings
 
 
 @app.post("/api/share/telegram")
@@ -949,6 +981,7 @@ def share_telegram(
     hide_dead_links: bool = Query(False),
 ):
     """Generate the Excel export and send it to configured Telegram chat."""
+    require_private_mode("Telegram sharing")
     resp = export_bids_excel(db=db, search=search, category=category, site=site, app_status=app_status,
                              sort_by=sort_by, sort_dir=sort_dir, days=days, deadline_from=deadline_from,
                              deadline_to=deadline_to, show_expired=show_expired, hide_dead_links=hide_dead_links)
@@ -979,6 +1012,7 @@ def share_whatsapp(
     show_expired: bool = Query(False),
 ):
     """Build a WhatsApp share link (and optionally send via Cloud API if configured)."""
+    require_private_mode("WhatsApp sharing")
     cfg = get_messaging_settings().get("whatsapp", {})
     summary = build_bids_report_summary(db, days=days, show_expired=show_expired,
                                         deadline_from=deadline_from, deadline_to=deadline_to)
@@ -1004,6 +1038,7 @@ def report_telegram_summary(
     show_expired: bool = Query(False),
 ):
     """Send a text summary report to Telegram."""
+    require_private_mode("Telegram reports")
     summary = build_bids_report_summary(db, days=days, show_expired=show_expired,
                                         deadline_from=deadline_from, deadline_to=deadline_to)
     result = send_telegram_message(summary)

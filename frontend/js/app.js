@@ -12,6 +12,7 @@ let appPageNum = 0, appPageSize = 30;
 let charts = {};
 let settingsData = {};
 let statusMeta = [];
+let publicMode = false;
 let _debounceTimer = null;
 
 // ── STATUS CONFIG ────────────────────────────────────────────────────────────
@@ -33,6 +34,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   setInterval(updateClock, 1000);
   setupNavigation();
   setupTableSorting();
+  const appConfig = await api('/api/app-config').catch(() => ({}));
+  publicMode = appConfig.public_mode === true;
+  if (publicMode) applyPublicModeUI();
   await loadSettings();
   await populateSiteFilter();
   await showPage('dashboard');
@@ -46,6 +50,17 @@ function updateClock() {
 }
 
 // ── NAVIGATION ───────────────────────────────────────────────────────────────
+function applyPublicModeUI() {
+  document.body.classList.add('public-mode');
+  document.querySelector('[data-page="settings"]')?.remove();
+  document.getElementById('crawl-now-btn')?.remove();
+  document.querySelector('.btn-links')?.remove();
+  document.getElementById('btn-telegram-report')?.remove();
+  document.getElementById('btn-whatsapp-report')?.remove();
+  const notice = document.getElementById('public-mode-notice');
+  if (notice) notice.hidden = false;
+}
+
 function setupNavigation() {
   document.querySelectorAll('.nav-item').forEach(el => {
     el.addEventListener('click', e => { e.preventDefault(); showPage(el.dataset.page); });
@@ -53,6 +68,10 @@ function setupNavigation() {
 }
 
 async function showPage(name) {
+  if (publicMode && name === 'settings') {
+    showToast('Settings are restricted on this public shared instance.', 'error');
+    return;
+  }
   currentPage = name;
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
@@ -376,7 +395,7 @@ function renderTable() {
         <div style="display:flex;gap:4px">
           <button class="act-btn" onclick="openDocsModal('${b.id}')" title="Document Requirements Checklist">📋</button>
           <button class="act-btn" onclick="openBidDetail('${b.id}')" title="View details">👁</button>
-          <button class="act-btn del" onclick="deleteBid('${b.id}',this)" title="Delete">🗑</button>
+          ${publicMode ? '' : `<button class="act-btn del" onclick="deleteBid('${b.id}',this)" title="Delete">🗑</button>`}
         </div>
       </td>
     </tr>`;
