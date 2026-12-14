@@ -281,7 +281,7 @@ def get_current_user(authorization: Optional[str] = Header(None, alias="Authoriz
 
 
 def _user_payload(user: User) -> dict:
-    return {"id": user.id, "email": user.email, "created_at": user.created_at}
+    return {"id": user.id, "email": user.email, "role": user.role, "created_at": user.created_at}
 
 
 @app.post("/api/auth/register")
