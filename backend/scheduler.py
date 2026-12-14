@@ -27,17 +27,23 @@ def _load_interval() -> int:
 
 def start_scheduler():
     global _scheduler
-    from .crawler.engine import run_all_crawlers, check_reminders
+    from .crawler.engine import run_all_crawlers, check_reminders, CRAWL_LOCK
     from .notifier import notify_new_bids, notify_deadline_reminder, notify_cpo_refund
     from .linkchecker import check_all_links
     from .database import SessionLocal, Bid, CPO_REFUND_STATUSES
     from sqlalchemy import or_
 
     def crawl_job():
-        logger.info("Scheduler: starting crawl job")
-        run_all_crawlers(notify_callback=notify_new_bids)
-        # Also check links after crawl
-        check_all_links(limit=40)
+        if not CRAWL_LOCK.acquire(blocking=False):
+            logger.info("Scheduler: skipping crawl; another crawl is already running")
+            return
+        try:
+            logger.info("Scheduler: starting crawl job")
+            run_all_crawlers(notify_callback=notify_new_bids)
+            # Also check links after crawl
+            check_all_links(limit=40)
+        finally:
+            CRAWL_LOCK.release()
 
     def reminder_job():
         logger.info("Scheduler: checking reminders")

@@ -9,6 +9,8 @@ import re
 import sys
 import base64
 import secrets
+import threading
+from time import monotonic
 from datetime import datetime, timedelta
 from typing import List, Optional
 
@@ -28,7 +30,7 @@ from backend.database import (
     APPLICATION_STATUSES, CPO_REFUND_STATUSES
 )
 from backend.scheduler import start_scheduler, stop_scheduler, update_interval
-from backend.crawler.engine import run_all_crawlers, check_reminders
+from backend.crawler.engine import run_all_crawlers, check_reminders, CRAWL_LOCK
 from backend.notifier import notify_new_bids, notify_deadline_reminder, notify_cpo_refund
 from backend.linkchecker import check_all_links
 from backend.document_requirements import get_required_documents_for_bid, get_docs_summary_for_bid
@@ -71,6 +73,9 @@ app.add_middleware(CORSMiddleware, allow_origins=_cors_origins, allow_methods=["
 
 # Public mode supports a shared public instance with restricted admin actions.
 PUBLIC_MODE = os.environ.get("BIDSCOUTER_PUBLIC_MODE", "").strip().lower() in ("1", "true", "yes")
+PUBLIC_CRAWL_COOLDOWN_SECONDS = 15 * 60
+_public_crawl_rate_lock = threading.Lock()
+_public_last_crawl_started = 0.0
 AUTH_USER = os.environ.get("BIDSCOUTER_USER", "")
 AUTH_PASS = os.environ.get("BIDSCOUTER_PASS", "")
 
@@ -858,13 +863,35 @@ def get_cpo_pending(db: Session = Depends(get_db)):
 
 @app.post("/api/crawl/now")
 async def crawl_now(background_tasks: BackgroundTasks):
-    require_private_mode("Manual crawling")
+    global _public_last_crawl_started
+
+    if not CRAWL_LOCK.acquire(blocking=False):
+        raise HTTPException(409, "A crawl is already running. Please wait for it to finish.")
+
+    if PUBLIC_MODE:
+        now = monotonic()
+        with _public_crawl_rate_lock:
+            elapsed = now - _public_last_crawl_started
+            if elapsed < PUBLIC_CRAWL_COOLDOWN_SECONDS:
+                CRAWL_LOCK.release()
+                retry_after = max(1, int(PUBLIC_CRAWL_COOLDOWN_SECONDS - elapsed))
+                raise HTTPException(429, f"Crawls are limited to once every 15 minutes. Try again in {retry_after} seconds.")
+            _public_last_crawl_started = now
+
     def _run():
-        run_all_crawlers(notify_callback=notify_new_bids)
-        check_reminders(notify_callback=notify_deadline_reminder)
-        check_all_links(limit=30)
+        try:
+            if PUBLIC_MODE:
+                # Public manual crawls must not notify externally or purge older shared records.
+                run_all_crawlers(allow_notifications=False, purge_expired=False)
+            else:
+                run_all_crawlers(notify_callback=notify_new_bids)
+                check_reminders(notify_callback=notify_deadline_reminder)
+                check_all_links(limit=30)
+        finally:
+            CRAWL_LOCK.release()
+
     background_tasks.add_task(_run)
-    return {"status": "crawl started"}
+    return {"status": "crawl started", "cooldown_seconds": PUBLIC_CRAWL_COOLDOWN_SECONDS if PUBLIC_MODE else 0}
 
 
 @app.post("/api/links/check")

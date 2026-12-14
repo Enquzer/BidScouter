@@ -53,7 +53,8 @@ function updateClock() {
 function applyPublicModeUI() {
   document.body.classList.add('public-mode');
   document.querySelector('[data-page="settings"]')?.remove();
-  document.getElementById('crawl-now-btn')?.remove();
+  const crawlButton = document.getElementById('crawl-now-btn');
+  if (crawlButton) crawlButton.title = 'Refresh public bid sources (limited to once every 15 minutes)';
   document.querySelector('.btn-links')?.remove();
   document.getElementById('btn-telegram-report')?.remove();
   document.getElementById('btn-whatsapp-report')?.remove();
@@ -1523,17 +1524,29 @@ function renderSecTypePie(bids) {
 // ── ACTIONS ───────────────────────────────────────────────────────────────────
 async function crawlNow() {
   const btn = document.getElementById('crawl-now-btn');
-  btn.disabled = true; btn.textContent = '⏳ Crawling…';
-  showToast('Crawl started — may take a few minutes.', 'success');
-  await api('/api/crawl/now', 'POST');
-  setTimeout(async () => {
-    await loadStats();
-    if (currentPage === 'dashboard') await loadDashboard();
-    if (currentPage === 'table')     await loadTable();
-    btn.disabled = false; btn.textContent = '🔍 Crawl Now';
-    document.getElementById('last-crawl-info').textContent = 'Last: just now';
-    showToast('Crawl complete!', 'success');
-  }, 18000);
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Crawling…'; }
+  try {
+    await api('/api/crawl/now', 'POST');
+    showToast('Crawl started. Bid sources may take a few minutes to refresh.', 'info');
+    setTimeout(async () => {
+      await loadStats();
+      if (currentPage === 'dashboard') await loadDashboard();
+      if (currentPage === 'table') await loadTable();
+      if (btn) { btn.disabled = false; btn.textContent = '↻ Crawl Now'; }
+      const last = document.getElementById('last-crawl-info');
+      if (last) last.textContent = 'Last: just now';
+      showToast('View refreshed. Some sources may still be updating.', 'info');
+    }, 30000);
+  } catch (e) {
+    if (btn) { btn.disabled = false; btn.textContent = '↻ Crawl Now'; }
+    if (e.message.includes('429')) {
+      showToast('Public crawls are limited to once every 15 minutes. Please try again later.', 'error');
+    } else if (e.message.includes('409')) {
+      showToast('A crawl is already running. Please wait for it to finish.', 'error');
+    } else {
+      showToast('Crawl could not start. Please try again later.', 'error');
+    }
+  }
 }
 
 async function checkLinksNow() {

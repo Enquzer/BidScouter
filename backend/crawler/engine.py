@@ -6,6 +6,7 @@ import logging
 import json
 import os
 import re
+import threading
 from datetime import datetime
 from typing import List, Optional
 
@@ -16,6 +17,7 @@ from .sites.base import BidData
 from .sites.generic import GenericNewsCrawler
 
 logger = logging.getLogger("bidscouter.engine")
+CRAWL_LOCK = threading.Lock()
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SETTINGS_PATH = os.path.join(BASE_DIR, "config", "settings.json")
@@ -26,7 +28,8 @@ def load_settings() -> dict:
         return json.load(f)
 
 
-def run_all_crawlers(notify_callback=None) -> dict:
+def run_all_crawlers(notify_callback=None, *, allow_notifications: bool = True,
+                     purge_expired: bool = True) -> dict:
     """Run all enabled site crawlers. Returns summary dict."""
     settings = load_settings()
     crawler_cfg = settings.get("crawler", {})
@@ -38,16 +41,17 @@ def run_all_crawlers(notify_callback=None) -> dict:
 
     db: Session = SessionLocal()
     try:
-        # 0. Clean out legacy/outdated bids from past months/years
-        now = datetime.utcnow()
-        current_month_start = datetime(now.year, now.month, 1)
-        purged = db.query(Bid).filter(
-            Bid.deadline != None,
-            Bid.deadline < current_month_start
-        ).delete(synchronize_session=False)
-        if purged:
-            db.commit()
-            logger.info(f"Purged {purged} outdated bids from prior periods.")
+        # 0. Clean out legacy/outdated bids from past months/years when requested.
+        if purge_expired:
+            now = datetime.utcnow()
+            current_month_start = datetime(now.year, now.month, 1)
+            purged = db.query(Bid).filter(
+                Bid.deadline != None,
+                Bid.deadline < current_month_start
+            ).delete(synchronize_session=False)
+            if purged:
+                db.commit()
+                logger.info(f"Purged {purged} outdated bids from prior periods.")
 
         # Built-in crawlers + any custom sites added in settings.
         jobs = []
@@ -122,9 +126,9 @@ def run_all_crawlers(notify_callback=None) -> dict:
                     else f"[{site_id}] Found {len(bids)} bids, {new_count} new."
                 )
 
-                if new_count > 0 and notify_callback:
+                if allow_notifications and new_count > 0 and notify_callback:
                     notify_callback(new_count, site_name)
-                if new_count > 0:
+                if allow_notifications and new_count > 0:
                     try:
                         from backend.messenger import maybe_auto_notify_new_bids
                         maybe_auto_notify_new_bids(db, new_count, site_name)
