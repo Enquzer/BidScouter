@@ -14,8 +14,12 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_PATH = os.path.join(BASE_DIR, "data", "bids.db")
 DATABASE_URL = os.environ.get("DATABASE_URL", f"sqlite:///{DB_PATH}")
 # Render/Neon sometimes provide postgres://
+# Use postgresql+psycopg2:// syntax so SQLAlchemy loads psycopg2 (v2) instead of psycopg (v3)
 if DATABASE_URL.startswith("postgres://"):
-    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
+    DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql+psycopg2://", 1)
+elif DATABASE_URL.startswith("postgresql://") and "+psycopg2" not in DATABASE_URL:
+    # Insert driver if missing (some env vars just have postgresql://)
+    DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+psycopg2://", 1)
 
 _is_sqlite = DATABASE_URL.startswith("sqlite")
 _engine_kwargs = {}
@@ -147,7 +151,9 @@ def init_db():
 
 
 def _migrate_existing():
-    """Add new columns to existing DB without losing data."""
+    """Add new columns to an existing SQLite DB without losing data."""
+    if not _is_sqlite:
+        return
     import sqlite3
     conn = sqlite3.connect(DB_PATH)
     cur = conn.cursor()

@@ -88,17 +88,17 @@
 
       <div class="two-col-grid">
         <div class="card">
-          <h3>ðŸš¨ Closing Within 30 Hours</h3>
+          <h3>🚨 Closing Within 30 Hours</h3>
           <div id="urgent-list" class="mini-list"></div>
         </div>
         <div class="card">
-          <h3>ðŸ’° CPO / Security Refunds Pending</h3>
+          <h3>💰 CPO / Security Refunds Pending</h3>
           <div id="cpo-list" class="mini-list"></div>
         </div>
       </div>
 
       <div class="card">
-        <h3>ðŸ†• Recently Found Bids</h3>
+        <h3>🆕 Recently Found Bids</h3>
         <div id="recent-list" class="mini-list"></div>
       </div>
     </section>
@@ -106,7 +106,7 @@
     <!-- â•â•â•â•â•â•â•â•â•â•â•â• ALL BIDS TABLE â•â•â•â•â•â•â•â•â•â•â•â• -->
     <section id="page-table" class="page">
       <div class="filter-bar">
-        <input type="text" id="filter-search" placeholder="ðŸ” Searchâ€¦" oninput="debounce(loadTable,400)()"/>
+        <input type="text" id="filter-search" placeholder="🔍 Searchâ€¦" oninput="debounce(loadTable,400)()"/>
         <select id="filter-category" onchange="loadTable()">
           <option value="">All Categories</option>
           <option>General Uniform</option><option>Medical Uniform</option>
@@ -125,7 +125,7 @@
           <option value="sample_delivered">Sample Delivered</option>
           <option value="secured">Secured âœ…</option>
           <option value="failed">Failed âŒ</option>
-          <option value="cancelled">Cancelled ðŸš«</option>
+          <option value="cancelled">Cancelled 🚫</option>
         </select>
         <select id="filter-days" onchange="applyDeadlinePreset()">
           <option value="0">All Deadlines</option>
@@ -201,14 +201,14 @@
     <section id="page-tracker" class="page">
       <div class="tracker-header-box">
         <div class="tracker-header-info">
-          <h2>ðŸ—‚ My Application Tracker</h2>
+          <h2>🗂 My Application Tracker</h2>
           <p class="tracker-sub">Track every garment bid from document purchase through CPO delivery, sampling, submission, and final award.</p>
         </div>
         <div class="tracker-view-controls">
           <div class="view-toggle-group">
-            <button class="toggle-btn active" id="btn-view-cards" onclick="setTrackerView('cards')">ðŸ—‚ Cards (Kanban)</button>
-            <button class="toggle-btn" id="btn-view-table" onclick="setTrackerView('table')">ðŸ“‹ Status Table</button>
-            <button class="toggle-btn" id="btn-view-both" onclick="setTrackerView('both')">ðŸ”„ Cards & Table</button>
+            <button class="toggle-btn active" id="btn-view-cards" onclick="setTrackerView('cards')">🗂 Cards (Kanban)</button>
+            <button class="toggle-btn" id="btn-view-table" onclick="setTrackerView('table')">📋 Status Table</button>
+            <button class="toggle-btn" id="btn-view-both" onclick="setTrackerView('both')">🔄 Cards & Table</button>
           </div>
         </div>
       </div>
@@ -218,7 +218,7 @@
 
       <!-- CPO Refund Alert Banner -->
       <div class="cpo-alert" id="cpo-alert" style="display:none">
-        <strong>ðŸ’° Action Needed: CPO / Bid Security Refunds to Collect</strong>
+        <strong>💰 Action Needed: CPO / Bid Security Refunds to Collect</strong>
         <p style="font-size:13px;color:#854d0e;margin-bottom:12px;">The following bids were not awarded or cancelled. Please collect your bank guarantee / CPO deposit from the procuring institution:</p>
         <div id="cpo-alert-list"></div>
       </div>
@@ -233,9 +233,9 @@
       <!-- 2. Application Status Table (Table View) -->
       <div id="tracker-table-container">
         <div class="app-table-header">
-          <h3>ðŸ“‹ Application Status & Stage Timeline Table</h3>
+          <h3>📋 Application Status & Stage Timeline Table</h3>
           <div class="app-table-filters">
-            <input type="text" id="app-table-search" placeholder="ðŸ” Search applicationsâ€¦" oninput="renderAppTable()"/>
+            <input type="text" id="app-table-search" placeholder="🔍 Search applicationsâ€¦" oninput="renderAppTable()"/>
             <select id="app-table-filter-stage" onchange="renderAppTable()">
               <option value="">All Stages</option>
               <option value="active">Active (In Progress)</option>
@@ -245,10 +245,10 @@
               <option value="sample_delivered">Sample Delivered</option>
               <option value="secured">Secured âœ…</option>
               <option value="failed">Failed âŒ</option>
-              <option value="cancelled">Cancelled ðŸš«</option>
-              <option value="cpo_pending">CPO Refund Pending ðŸ’°</option>
+              <option value="cancelled">Cancelled 🚫</option>
+              <option value="cpo_pending">CPO Refund Pending 💰</option>
             </select>
-            <button onclick="exportExcel()" class="btn-export" style="background:#107c41;color:#fff;border-color:#0e6b37;font-size:12px;padding:6px 12px" title="Export tracker to Excel">ðŸ“Š Export Excel</button>
+            <button onclick="exportExcel()" class="btn-export" style="background:#107c41;color:#fff;border-color:#0e6b37;font-size:12px;padding:6px 12px" title="Export tracker to Excel">📊 Export Excel</button>
           </div>
         </div>
         <div class="table-scroll-wrapper">

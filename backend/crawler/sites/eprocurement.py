@@ -10,8 +10,8 @@ from typing import List, Optional
 import httpx
 from .base import (
     BaseCrawler, BidData, is_garment_related, detect_category,
-    extract_amount, extract_security_type, extract_phones,
-    extract_emails, parse_date
+    extract_amount, extract_amount_near_keyword, extract_security_type,
+    extract_phones, extract_emails, parse_date
 )
 
 logger = logging.getLogger("bidscouter.crawler.eprocurement")
@@ -223,13 +223,90 @@ class EProcurementCrawler(BaseCrawler):
                 except Exception:
                     pass
 
-            # Bid Security Amount
-            sec_amt = pkg_info.get("bid_security_amount")
-            if sec_amt is not None:
-                try:
-                    bid.bid_security_amount = float(sec_amt)
-                except (ValueError, TypeError):
-                    bid.bid_security_amount = extract_amount(str(sec_amt))
+            # Bid Security Amount — check lot & package level, use keyword-aware parsing
+            sec_amt = (
+                lot.get("bid_security_amount")
+                or lot.get("security_amount")
+                or pkg_info.get("bid_security_amount")
+                or pkg_info.get("security_amount")
+                or ""
+            )
+            if sec_amt not in (None, ""):
+                bid.bid_security_amount = self._coerce_amount(sec_amt)
+
+            # If still missing, try keyword-aware extraction from full text
+            if not bid.bid_security_amount:
+                bid.bid_security_amount = extract_amount_near_keyword(
+                    full_text,
+                    ["bid security", "security amount", "bid security amount",
+                     "security deposit", "performance security"],
+                )
+
+            # Document / Participation Fee (registration_fee) — check both lot & package level
+            reg_fee = (
+                lot.get("documentFee")
+                or lot.get("document_fee")
+                or lot.get("participationFee")
+                or lot.get("participation_fee")
+                or lot.get("registrationFee")
+                or lot.get("registration_fee")
+                or lot.get("tenderDocumentFee")
+                or lot.get("tender_document_fee")
+                or lot.get("bidDocumentPrice")
+                or lot.get("bid_document_price")
+                or lot.get("docFee")
+                or lot.get("doc_fee")
+                or lot.get("tenderFee")
+                or lot.get("tender_fee")
+                or pkg_info.get("documentFee")
+                or pkg_info.get("document_fee")
+                or pkg_info.get("participationFee")
+                or pkg_info.get("participation_fee")
+                or pkg_info.get("registrationFee")
+                or pkg_info.get("registration_fee")
+                or pkg_info.get("tenderDocumentFee")
+                or pkg_info.get("tender_document_fee")
+                or pkg_info.get("bidDocumentPrice")
+                or pkg_info.get("bid_document_price")
+                or pkg_info.get("docFee")
+                or pkg_info.get("doc_fee")
+                or pkg_info.get("tenderFee")
+                or pkg_info.get("tender_fee")
+                or ""
+            )
+            if reg_fee not in (None, ""):
+                bid.registration_fee = self._coerce_amount(reg_fee)
+
+            # If participation fee still missing, try keyword-aware extraction from full text
+            if not bid.registration_fee:
+                bid.registration_fee = extract_amount_near_keyword(
+                    full_text,
+                    ["participation fee", "document fee", "registration fee",
+                     "bid document price", "tender fee", "tender document fee",
+                     "doc fee", "document price", "fee"],
+                )
+
+            # The public listing omits these fields on some tenders. Fetch the
+            # same detail endpoint used by the portal if either amount is missing.
+            if not bid.registration_fee or not bid.bid_security_amount:
+                detail_reg, detail_sec = self._fetch_detail_fees(
+                    client,
+                    pkg_id,
+                    lot.get("lotInPackageId") or lot.get("id") or lot.get("lotId") or "",
+                )
+                if detail_reg and not bid.registration_fee:
+                    bid.registration_fee = detail_reg
+                if detail_sec and not bid.bid_security_amount:
+                    bid.bid_security_amount = detail_sec
+
+            # Store fee info in raw_text so Excel smart-parser can find it even if DB field was empty before
+            fee_notes = []
+            if bid.registration_fee and bid.registration_fee > 0:
+                fee_notes.append(f"Participation Fee: ETB {bid.registration_fee:,.2f}")
+            if bid.bid_security_amount and bid.bid_security_amount > 0:
+                fee_notes.append(f"Bid Security: ETB {bid.bid_security_amount:,.2f} ({bid.bid_security_type or 'CPO'})")
+            if fee_notes:
+                bid.raw_text = (bid.raw_text or "") + " | " + " | ".join(fee_notes)
 
             # Bid Security Type
             forms = pkg_info.get("bid_security_form") or []
@@ -287,6 +364,90 @@ class EProcurementCrawler(BaseCrawler):
             bids.append(bid)
 
         return bids
+
+    # ── Detail-page API scraper ─────────────────────────────────────────
+    def _fetch_detail_fees(
+        self, client: httpx.Client, pkg_id: str, lot_in_package_id: str
+    ) -> tuple[Optional[float], Optional[float]]:
+        """Fetch the public tender detail payload used by the e-GP Angular page."""
+        urls = []
+        if lot_in_package_id:
+            urls.append(
+                f"{self.base_url}/po-gw/tendering-merger/api/packages/"
+                f"get-public-packages-by-lot-in-package-id/{lot_in_package_id}"
+            )
+        # Fallbacks for other e-GP variants.
+        urls.extend([
+            f"{self.api_gateway}/cms-v2/api/sourcing/get-sourcing-by-id/{pkg_id}",
+            f"{self.api_gateway}/cms-v2/api/sourcing/get-sourcing-by-id/{lot_in_package_id}",
+            f"{self.api_gateway}/cms-v2/api/lot/get-lot-by-id/{lot_in_package_id}",
+        ])
+        for url in urls:
+            try:
+                r = client.get(url, timeout=10)
+                if r.status_code != 200:
+                    continue
+                data = r.json()
+                package_info = data.get("packageInformation", {}) if isinstance(data, dict) else {}
+                reg_fee = self._coerce_amount(package_info.get("participationFee"))
+                sec_amt = self._coerce_amount(package_info.get("bidSecurityAmount"))
+                if reg_fee is None or sec_amt is None:
+                    nested_reg, nested_sec = self._extract_fees_from_json(data)
+                    reg_fee = reg_fee if reg_fee is not None else nested_reg
+                    sec_amt = sec_amt if sec_amt is not None else nested_sec
+                if reg_fee is not None or sec_amt is not None:
+                    return reg_fee, sec_amt
+            except Exception as exc:
+                logger.debug("e-GP detail fee request failed for %s: %s", url, exc)
+        return None, None
+
+    @staticmethod
+    def _coerce_amount(value: object) -> Optional[float]:
+        """Convert numeric, formatted, or {amount, currency} fee values to float."""
+        if isinstance(value, dict):
+            for key in ("amount", "value", "feeAmount", "securityAmount"):
+                if key in value:
+                    return EProcurementCrawler._coerce_amount(value[key])
+            return None
+        if value is None or value == "":
+            return None
+        try:
+            return float(str(value).replace(",", "").strip())
+        except (ValueError, TypeError):
+            return extract_amount(str(value))
+
+    def _extract_fees_from_json(self, obj: object) -> tuple[Optional[float], Optional[float]]:
+        """Recursively search JSON for participation fee & bid security amount."""
+        reg_fee: Optional[float] = None
+        sec_amt: Optional[float] = None
+        fee_keywords = {
+            "documentfee", "document_fee", "participationfee", "participation_fee",
+            "registrationfee", "registration_fee", "tenderdocumentfee", "tender_document_fee",
+            "biddocumentprice", "bid_document_price", "docfee", "doc_fee", "tenderfee", "tender_fee",
+        }
+        sec_keywords = {
+            "bidsecurityamount", "bid_security_amount", "securityamount", "security_amount",
+        }
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                kl = k.lower()
+                if kl in fee_keywords and reg_fee is None:
+                    reg_fee = self._coerce_amount(v)
+                if kl in sec_keywords and sec_amt is None:
+                    sec_amt = self._coerce_amount(v)
+                r2, s2 = self._extract_fees_from_json(v)
+                if reg_fee is None:
+                    reg_fee = r2
+                if sec_amt is None:
+                    sec_amt = s2
+        elif isinstance(obj, list):
+            for item in obj:
+                r2, s2 = self._extract_fees_from_json(item)
+                if reg_fee is None:
+                    reg_fee = r2
+                if sec_amt is None:
+                    sec_amt = s2
+        return reg_fee, sec_amt
 
     def _parse_iso_date(self, s: Optional[str]) -> Optional[datetime]:
         if not s:

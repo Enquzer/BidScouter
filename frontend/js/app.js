@@ -1556,7 +1556,9 @@ async function sendTelegramReport() {
   showToast('Sending Excel to Telegram...', 'info');
   try {
     await api(`/api/share/telegram?${params.toString()}`, 'POST');
-    showToast('Excel report sent to Telegram.', 'success');
+    // Also download the Excel locally so you have the file attached/available
+    exportExcel();
+    showToast('Excel report sent to Telegram and downloaded.', 'success');
   } catch (e) {
     showToast('Telegram send failed. Set bot token + chat ID in Settings > Messaging.', 'error');
   }

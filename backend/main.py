@@ -5,6 +5,7 @@ Adds: application tracking, link health, CPO refund reminders, improved stats.
 import json
 import logging
 import os
+import re
 import sys
 import base64
 import secrets
@@ -204,21 +205,25 @@ def _apply_deadline_filters(q, *, days: int = 0, show_expired: bool = False,
                             deadline_from: str = "", deadline_to: str = ""):
     df = _parse_date(deadline_from)
     dt = _parse_date(deadline_to)
-    # when a specific range is given, respect it exactly (inclusive end-of-day)
+
+    # Stored tender deadlines are naive Ethiopia-local times (UTC+3), matching
+    # the times displayed in the browser. Use the same clock for expiration.
+    now = datetime.utcnow() + timedelta(hours=3)
+
+    # The Show closed checkbox applies regardless of whether a date range is set.
+    # Keep bids with no deadline, but hide any bid whose deadline has passed.
+    if not show_expired:
+        q = q.filter(or_(Bid.deadline == None, Bid.deadline >= now))
+
+    # Apply explicit deadline bounds as additional constraints (inclusive end date).
     if df:
         q = q.filter(Bid.deadline != None, Bid.deadline >= df)
     if dt:
         end = dt + timedelta(days=1) - timedelta(seconds=1)
         q = q.filter(Bid.deadline != None, Bid.deadline <= end)
-    if not df and not dt:
-        # legacy/default behaviour
-        if not show_expired:
-            q = q.filter(or_(Bid.deadline == None, Bid.deadline >= datetime.utcnow()))
-        if days > 0:
-            q = q.filter(or_(Bid.deadline == None, Bid.deadline <= datetime.utcnow() + timedelta(days=days)))
-    elif not show_expired and not df:
-        # only upper bound given: optionally hide expired past items
-        q = q.filter(Bid.deadline != None)
+
+    if not df and not dt and days > 0:
+        q = q.filter(or_(Bid.deadline == None, Bid.deadline <= now + timedelta(days=days)))
     return q
 
 
@@ -280,6 +285,18 @@ def get_bids(
     return q.offset(offset).limit(limit).all()
 
 
+def _extract_fee_from_raw_text(raw_text: str, fee_keywords: list[str]) -> Optional[float]:
+    """Extract a monetary amount from raw_text that appears near fee-related keywords.
+
+    This is a smart fallback for bids where the DB fee columns are empty but the
+    crawled raw_text contains the participation / document / bid security fee.
+    Uses extract_amount_near_keyword which handles real-world formats like
+    "fee of Birr.1000" and avoids grabbing unrelated numbers like section/lot numbers.
+    """
+    from backend.crawler.sites.base import extract_amount_near_keyword
+    return extract_amount_near_keyword(raw_text, fee_keywords)
+
+
 @app.get("/api/bids/export/excel")
 def export_bids_excel(
     db: Session = Depends(get_db),
@@ -334,6 +351,15 @@ def export_bids_excel(
     }
     col = sort_col_map.get(sort_by, Bid.deadline)
     bids = q.order_by(asc(col) if sort_dir == "asc" else desc(col)).all()
+
+    # Bid date range for header when no filters are applied
+    deadlines = [b.deadline for b in bids if b.deadline]
+    if deadlines:
+        date_min = min(deadlines).strftime("%Y-%m-%d")
+        date_max = max(deadlines).strftime("%Y-%m-%d")
+        date_range_text = f"Bid date range: {date_min} to {date_max}" if date_min != date_max else f"Bid date: {date_min}"
+    else:
+        date_range_text = "Bid date range: —"
 
     wb = openpyxl.Workbook()
     ws = wb.active
@@ -423,7 +449,7 @@ def export_bids_excel(
 
     ws.merge_cells(start_row=2, start_column=2, end_row=2, end_column=10)
     s1 = ws.cell(row=2, column=2)
-    s1.value = "Powered by GarmentFlow 2026  |  Created by Enquzer Getachew"
+    s1.value = ""
     s1.font = sub_font
     s1.alignment = Alignment(horizontal="left", vertical="center")
     s1.fill = brand_fill2
@@ -443,7 +469,7 @@ def export_bids_excel(
     if app_status: filters.append(f"Status: {app_status}")
     if days > 0: filters.append(f"Within: {days} days")
     if hide_dead_links: filters.append("Hide dead links")
-    filter_text = "Filters: " + (" | ".join(filters) if filters else "None (all bids)")
+    filter_text = ("Filters: " + " | ".join(filters)) if filters else date_range_text
 
     ws.merge_cells(start_row=3, start_column=1, end_row=3, end_column=last_col)
     fcell = ws.cell(row=3, column=1)
@@ -477,8 +503,27 @@ def export_bids_excel(
         row_idx = header_row + i
         deadline_str = b.deadline.strftime("%Y-%m-%d %H:%M") if b.deadline else "-"
         posted_str = b.posted_date.strftime("%Y-%m-%d %H:%M") if b.posted_date else "-"
+
+        # Doc / participation fee: use DB value, else smart-parse from crawled raw_text
         fee_val = float(b.registration_fee) if b.registration_fee else ""
+        if not fee_val:
+            parsed_fee = _extract_fee_from_raw_text(
+                b.raw_text or "",
+                ["participation fee", "document fee", "registration fee",
+                 "bid document price", "tender fee", "tender document fee",
+                 "doc fee", "document price", "fee"],
+            )
+            fee_val = parsed_fee if parsed_fee is not None else ""
+
+        # Bid security amount: use DB value, else smart-parse from crawled raw_text
         sec_val = float(b.bid_security_amount) if b.bid_security_amount else ""
+        if not sec_val:
+            parsed_sec = _extract_fee_from_raw_text(
+                b.raw_text or "",
+                ["bid security", "security amount", "security deposit",
+                 "bid security amount", "performance security"],
+            )
+            sec_val = parsed_sec if parsed_sec is not None else ""
         st_key = (b.application_status or "not_applied").strip()
         st_label = status_labels.get(st_key, st_key)
 
@@ -590,7 +635,7 @@ def export_bids_excel(
     ws.page_margins.footer = 0.2
     ws.sheet_properties.pageSetUpPr.fitToPage = True
     try:
-        ws.oddFooter.center.text = "BidScouter | Powered by GarmentFlow 2026 | Created by Enquzer Getachew | Page &P of &N"
+        ws.oddFooter.center.text = "BidScouter | Page &P of &N"
         ws.oddHeader.right.text = "&D &T"
     except Exception:
         pass
@@ -599,7 +644,7 @@ def export_bids_excel(
     footer_row = header_row + len(bids) + 2
     ws.merge_cells(start_row=footer_row, start_column=1, end_row=footer_row, end_column=8)
     foot = ws.cell(row=footer_row, column=1)
-    foot.value = "Powered by GarmentFlow 2026  |  Created by Enquzer Getachew  |  BidScouter Garment Tender Tracker"
+    foot.value = "BidScouter Garment Tender Tracker"
     foot.font = Font(name="Calibri", size=9, italic=True, color="1E3A8A")
     foot.alignment = Alignment(horizontal="left", vertical="center")
 

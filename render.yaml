@@ -16,6 +16,8 @@ services:
         sync: false
       - key: BIDSCOUTER_PASS
         sync: false
+      - key: DATABASE_URL
+        sync: false
       - key: BIDSCOUTER_CORS_ORIGINS
         value: "*"
       - key: PYTHON_VERSION

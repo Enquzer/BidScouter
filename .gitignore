@@ -8,6 +8,18 @@ venv/
 env/
 ENV/
 .env
+.env.*
+!.env.example
+
+# Local application secrets
+.env.local
+
+# Local application data and SQLite runtime files
+data/*.db
+data/*.db-shm
+data/*.db-wal
+data/*.sqlite
+data/*.sqlite3
 
 # Logs
 logs/*.log
@@ -24,3 +36,5 @@ desktop.ini
 # IDEs
 .vscode/
 .idea/
+.neon
+node_modules/

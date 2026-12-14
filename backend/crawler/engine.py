@@ -5,6 +5,7 @@ Orchestrates all site crawlers, saves to DB, triggers notifications.
 import logging
 import json
 import os
+import re
 from datetime import datetime
 from typing import List, Optional
 
@@ -94,6 +95,11 @@ def run_all_crawlers(notify_callback=None) -> dict:
                 bids: List[BidData] = crawler.crawl()
                 new_count = _save_bids(db, bids)
                 total_new += new_count
+                fees_updated = 0
+                if site_id == "eprocurement":
+                    # Also refresh existing e-GP records: the grouped listing can
+                    # omit fee fields, while the public detail endpoint has them.
+                    fees_updated = _refresh_existing_eprocurement_fees(db, crawler)
 
                 log.finished_at = datetime.utcnow()
                 log.status = "success"
@@ -101,12 +107,20 @@ def run_all_crawlers(notify_callback=None) -> dict:
                 log.new_bids = new_count
                 db.commit()
 
-                summary["sites"].append({
+                site_summary = {
                     "site": site_name,
                     "found": len(bids),
                     "new": new_count,
-                })
-                logger.info(f"[{site_id}] Found {len(bids)} bids, {new_count} new.")
+                }
+                if site_id == "eprocurement":
+                    site_summary["fees_updated"] = fees_updated
+                summary["sites"].append(site_summary)
+                logger.info(
+                    f"[{site_id}] Found {len(bids)} bids, {new_count} new; "
+                    f"refreshed fees for {fees_updated} existing bids."
+                    if site_id == "eprocurement"
+                    else f"[{site_id}] Found {len(bids)} bids, {new_count} new."
+                )
 
                 if new_count > 0 and notify_callback:
                     notify_callback(new_count, site_name)
@@ -130,6 +144,36 @@ def run_all_crawlers(notify_callback=None) -> dict:
         db.close()
 
     return summary
+
+
+def _refresh_existing_eprocurement_fees(db: Session, crawler) -> int:
+    """Refresh stored e-GP fee fields from the portal's public detail API."""
+    bids = db.query(Bid).filter(Bid.source_site_id == "eprocurement").all()
+    updated = 0
+    try:
+        with crawler.get_client() as client:
+            for bid in bids:
+                match = re.search(
+                    r"/egp/bids/all/[^/]+/([0-9a-fA-F-]{36})/", bid.source_url or ""
+                )
+                if not match:
+                    continue
+                reg_fee, sec_amount = crawler._fetch_detail_fees(client, "", match.group(1))
+                changed = False
+                if reg_fee is not None and bid.registration_fee != reg_fee:
+                    bid.registration_fee = reg_fee
+                    changed = True
+                if sec_amount is not None and bid.bid_security_amount != sec_amount:
+                    bid.bid_security_amount = sec_amount
+                    changed = True
+                if changed:
+                    updated += 1
+        if updated:
+            db.commit()
+    except Exception as exc:
+        db.rollback()
+        logger.warning("Failed refreshing existing e-GP fee details: %s", exc)
+    return updated
 
 
 def _save_bids(db: Session, bids: List[BidData]) -> int:
@@ -158,6 +202,16 @@ def _save_bids(db: Session, bids: List[BidData]) -> int:
             if bid_data.source_url and existing.source_url != bid_data.source_url:
                 existing.source_url = bid_data.source_url
                 existing.link_status = "ok"
+                changed = True
+            # Update fee fields when newly populated or corrected (fixes previously wrong/empty values)
+            if bid_data.registration_fee and existing.registration_fee != bid_data.registration_fee:
+                existing.registration_fee = bid_data.registration_fee
+                changed = True
+            if bid_data.bid_security_amount and existing.bid_security_amount != bid_data.bid_security_amount:
+                existing.bid_security_amount = bid_data.bid_security_amount
+                changed = True
+            if bid_data.bid_security_type and existing.bid_security_type != bid_data.bid_security_type:
+                existing.bid_security_type = bid_data.bid_security_type
                 changed = True
             if changed:
                 db.commit()

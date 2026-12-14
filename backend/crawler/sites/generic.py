@@ -7,8 +7,8 @@ from typing import List
 from urllib.parse import quote, urljoin
 from .base import (
     BaseCrawler, BidData, is_garment_related, detect_category,
-    extract_amount, extract_security_type, extract_phones,
-    extract_emails, parse_date
+    extract_amount, extract_amount_near_keyword, extract_security_type,
+    extract_phones, extract_emails, parse_date
 )
 
 logger = logging.getLogger("bidscouter.crawler.generic")
@@ -146,7 +146,11 @@ class GenericNewsCrawler(BaseCrawler):
         bid.contact_phone = extract_phones(full)
         bid.contact_email = extract_emails(full)
         bid.bid_security_type = extract_security_type(full)
-        bid.bid_security_amount = extract_amount(full)
+        bid.bid_security_amount = extract_amount_near_keyword(
+            full,
+            ["bid security", "security amount", "bid security amount",
+             "security deposit", "performance security"],
+        )
 
         for label in ["deadline", "closing date", "submission", "last date"]:
             el = soup.find(string=lambda t: t and label in t.lower())
@@ -177,7 +181,11 @@ class GenericNewsCrawler(BaseCrawler):
         for label in ["registration fee", "document fee", "bid document price"]:
             el = soup.find(string=lambda t: t and label in t.lower())
             if el:
-                bid.registration_fee = extract_amount(str(el))
+                parent_text = el.parent.get_text(" ", strip=True) if el.parent else str(el)
+                bid.registration_fee = extract_amount_near_keyword(
+                    parent_text,
+                    ["registration fee", "document fee", "bid document price", "fee"],
+                )
 
     def _deduplicate(self, bids: List[BidData]) -> List[BidData]:
         seen = set()

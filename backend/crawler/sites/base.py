@@ -116,10 +116,9 @@ def detect_category(text: str) -> str:
 def extract_amount(text: str) -> Optional[float]:
     """Extract first monetary amount from text."""
     patterns = [
-        r"ETB\s*([0-9,]+(?:\.[0-9]+)?)",
-        r"Birr\s*([0-9,]+(?:\.[0-9]+)?)",
+        r"ETB\s*\.?\s*([0-9,]+(?:\.[0-9]+)?)",
+        r"Birr\s*\.?\s*([0-9,]+(?:\.[0-9]+)?)",
         r"([0-9,]+(?:\.[0-9]+)?)\s*(?:ETB|Birr|birr)",
-        r"([0-9,]+(?:\.[0-9]+)?)",
     ]
     for pat in patterns:
         m = re.search(pat, text, re.IGNORECASE)
@@ -129,6 +128,66 @@ def extract_amount(text: str) -> Optional[float]:
             except ValueError:
                 pass
     return None
+
+
+def _is_likely_fee_amount(value: float, has_currency: bool) -> bool:
+    """Heuristic: is this number likely a document/bid fee rather than a section/date/phone number?"""
+    # Very small numbers without currency indicator are likely section/lot numbers
+    if not has_currency and value < 100:
+        return False
+    # Fees are typically round-ish and >= 50
+    if value < 50:
+        return False
+    return True
+
+
+def extract_amount_near_keyword(text: str, keywords: list[str]) -> Optional[float]:
+    """Extract a monetary amount that appears near specific fee-related keywords.
+
+    Handles real-world Ethiopian tender text like:
+      "payment of non-refundable fee of Birr.1000 /One Thousand Birr/"
+      "document fee: ETB 500"
+      "bid security amount 200000 ETB"
+
+    Much safer than extract_amount() because it won't grab unrelated numbers
+    like 'Lot 2', '3rd floor', or page numbers.
+    """
+    if not text:
+        return None
+
+    # Currency-amount patterns: handles "Birr 1000", "Birr.1000", "1000 Birr", "ETB 500", etc.
+    currency_amount_patterns = [
+        re.compile(r"(?:ETB|Birr|birr)\s*\.?\s*([0-9][0-9,]*(?:\.[0-9]+)?)", re.IGNORECASE),
+        re.compile(r"([0-9][0-9,]*(?:\.[0-9]+)?)\s*(?:ETB|Birr|birr)", re.IGNORECASE),
+    ]
+
+    candidates = []
+    for kw in keywords:
+        for m in re.finditer(re.escape(kw), text, re.IGNORECASE):
+            kw_start, kw_end = m.start(), m.end()
+            # Look in a window around the keyword (±300 chars)
+            window_start = max(0, kw_start - 300)
+            window_end = min(len(text), kw_end + 300)
+            window = text[window_start:window_end]
+
+            for pat in currency_amount_patterns:
+                for pm in pat.finditer(window):
+                    try:
+                        val = float(pm.group(1).replace(",", ""))
+                    except ValueError:
+                        continue
+                    has_currency = True  # pattern always includes currency indicator
+                    if _is_likely_fee_amount(val, has_currency):
+                        # Distance from keyword (closer = better)
+                        dist = abs(pm.start() - (kw_start - window_start))
+                        candidates.append((val, dist, kw))
+
+    if not candidates:
+        return None
+
+    # Sort: closest to keyword first, then largest value
+    candidates.sort(key=lambda c: (c[1], -c[0]))
+    return candidates[0][0]
 
 
 def extract_security_type(text: str) -> str:
