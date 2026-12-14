@@ -95,7 +95,7 @@ class EProcurementCrawler(BaseCrawler):
                         break
 
                     for pkg in items:
-                        bids = self._parse_package(pkg, min_date_str=current_month_start)
+                        bids = self._parse_package(pkg, min_date_str=current_month_start, client=client)
                         results.extend(bids)
 
                 except Exception as ex:
@@ -139,7 +139,9 @@ class EProcurementCrawler(BaseCrawler):
             logger.warning(f"[{self.site_id}] Login exception: {e}")
             return None
 
-    def _parse_package(self, pkg: dict, min_date_str: Optional[str] = None) -> List[BidData]:
+    def _parse_package(
+        self, pkg: dict, min_date_str: Optional[str] = None, client: Optional[httpx.Client] = None
+    ) -> List[BidData]:
         """Extract garment-related BidData from an e-GP sourcing package."""
         bids = []
         pkg_id = pkg.get("packageId", "")
