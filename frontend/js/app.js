@@ -14,6 +14,7 @@ let settingsData = {};
 let statusMeta = [];
 let publicMode = false;
 let currentUser = null;
+const ADMIN_ROLES = ['admin', 'developer'];
 let _debounceTimer = null;
 
 // ── STATUS CONFIG ────────────────────────────────────────────────────────────
@@ -45,11 +46,20 @@ document.addEventListener('DOMContentLoaded', async () => {
       localStorage.removeItem('bidscouter_token');
     }
   }
-  publicMode = appConfig.public_mode === true && !currentUser;
+  // Anonymous visitors get the read-only demo UI; signed-in users get the full UI.
+  publicMode = appConfig.public_mode === true || !currentUser;
   if (publicMode) applyPublicModeUI();
   if (currentUser) {
     const u = document.getElementById('auth-user');
     if (u) { u.hidden = false; u.textContent = currentUser.email || ''; }
+    // Settings are restricted to admin/developer roles.
+    if (!ADMIN_ROLES.includes(currentUser.role || '')) {
+      document.querySelector('[data-page="settings"]')?.remove();
+      document.querySelectorAll('.card').forEach(card => {
+        const title = card.querySelector('h3')?.textContent || '';
+        if (title.includes('Settings')) card.remove();
+      });
+    }
   }
   await loadSettings();
   await populateSiteFilter();
@@ -96,6 +106,10 @@ function setupNavigation() {
 async function showPage(name) {
   if (publicMode && (name === 'settings' || name === 'tracker')) {
     showToast('Application tracking requires an account. This is a read-only public demo.', 'info');
+    return;
+  }
+  if (name === 'settings' && currentUser && !ADMIN_ROLES.includes(currentUser.role || '')) {
+    showToast('Settings require an admin or developer account.', 'info');
     return;
   }
   currentPage = name;

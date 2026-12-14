@@ -1498,3 +1498,18 @@ a:hover {
   flex-wrap: wrap;
   gap: 10px;
 }
+
+/* ── Narrow-screen table overlap fixes ──
+   Give bid tables a minimum width so columns no longer overlap on
+   narrow/mobile windows; the scroll wrapper handles the overflow. */
+.table-scroll-wrapper .bids-tbl,
+#tracker-table-container .bids-tbl {
+  min-width: 720px;
+}
+@media (max-width: 768px) {
+  .app-table-filters input, .app-table-filters select {
+    width: 100%;
+    min-width: 0;
+  }
+  .bids-tbl { font-size: 11.5px; }
+}

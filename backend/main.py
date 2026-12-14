@@ -75,6 +75,9 @@ app.add_middleware(CORSMiddleware, allow_origins=_cors_origins, allow_methods=["
 # Public mode supports a shared public instance with restricted admin actions.
 PUBLIC_MODE = os.environ.get("BIDSCOUTER_PUBLIC_MODE", "").strip().lower() in ("1", "true", "yes")
 PUBLIC_CRAWL_COOLDOWN_SECONDS = 15 * 60
+ADMIN_EMAILS = {e.strip().lower() for e in os.environ.get("BIDSCOUTER_ADMIN_EMAILS", "").split(",") if e.strip()}
+# Roles allowed to manage settings, crawl logs, link checks and sharing.
+ADMIN_ROLES = {"admin", "developer"}
 _public_crawl_rate_lock = threading.Lock()
 _public_last_crawl_started = 0.0
 AUTH_USER = os.environ.get("BIDSCOUTER_USER", "")
@@ -231,6 +234,17 @@ def _require_auth(current_user: Optional[User]) -> User:
     return current_user
 
 
+def require_role(current_user: Optional[User], roles: set) -> User:
+    """Require an authenticated user with one of the allowed roles."""
+    if current_user is None:
+        raise HTTPException(401, "Authentication required.")
+    if current_user.role not in roles:
+        raise HTTPException(
+            403, f"Requires one of the following roles: {', '.join(sorted(roles))}"
+        )
+    return current_user
+
+
 def _get_owned_bid(bid_id: str, db: Session, current_user: User) -> Bid:
     """Fetch a bid and claim it for the current user if unowned."""
     bid = db.query(Bid).filter(Bid.id == bid_id).first()
@@ -283,6 +297,7 @@ def auth_register(payload: AuthRegisterRequest, db: Session = Depends(get_db)):
         email=email,
         password_hash=hash_password(payload.password),
         token=secrets.token_urlsafe(32),
+        role="admin" if email in ADMIN_EMAILS else "user",
     )
     db.add(user)
     db.commit()
@@ -1059,7 +1074,7 @@ async def check_links_now(background_tasks: BackgroundTasks,
                           user: Optional[User] = Depends(get_current_user)):
     """Trigger link health check."""
     require_private_mode("Manual link checking")
-    user = _require_auth(user)
+    user = require_role(user, ADMIN_ROLES)
     background_tasks.add_task(check_all_links, 100)
     return {"status": "link check started"}
 
@@ -1068,7 +1083,7 @@ async def check_links_now(background_tasks: BackgroundTasks,
 def get_crawl_logs(db: Session = Depends(get_db), limit: int = 50,
                     user: Optional[User] = Depends(get_current_user)):
     require_private_mode("Crawl logs")
-    user = _require_auth(user)
+    user = require_role(user, ADMIN_ROLES)
     logs = db.query(CrawlLog).order_by(desc(CrawlLog.started_at)).limit(limit).all()
     return [{
         "id": l.id, "site_id": l.site_id, "site_name": l.site_name,
@@ -1081,7 +1096,8 @@ def get_crawl_logs(db: Session = Depends(get_db), limit: int = 50,
 # ─── Settings API ─────────────────────────────────────────────────────────────
 
 @app.get("/api/settings")
-def get_settings():
+def get_settings(user: Optional[User] = Depends(get_current_user)):
+    user = require_role(user, ADMIN_ROLES)
     with open(SETTINGS_PATH, encoding="utf-8") as f:
         data = json.load(f)
     for site in data.get("credentials", {}).get("sites", []):
@@ -1106,7 +1122,7 @@ def get_settings():
 def update_settings(payload: dict,
                     user: Optional[User] = Depends(get_current_user)):
     require_private_mode("Settings changes")
-    user = _require_auth(user)
+    user = require_role(user, ADMIN_ROLES)
     with open(SETTINGS_PATH, encoding="utf-8") as f:
         current = json.load(f)
     if "credentials" in payload:
@@ -1176,7 +1192,7 @@ def share_telegram(
 ):
     """Generate the Excel export and send it to configured Telegram chat."""
     require_private_mode("Telegram sharing")
-    user = _require_auth(user)
+    user = require_role(user, ADMIN_ROLES)
     resp = export_bids_excel(db=db, user=user, search=search, category=category, site=site, app_status=app_status,
                              sort_by=sort_by, sort_dir=sort_dir, days=days, deadline_from=deadline_from,
                              deadline_to=deadline_to, show_expired=show_expired, hide_dead_links=hide_dead_links)
@@ -1209,7 +1225,7 @@ def share_whatsapp(
 ):
     """Build a WhatsApp share link (and optionally send via Cloud API if configured)."""
     require_private_mode("WhatsApp sharing")
-    user = _require_auth(user)
+    user = require_role(user, ADMIN_ROLES)
     cfg = get_messaging_settings().get("whatsapp", {})
     summary = build_bids_report_summary(db, days=days, show_expired=show_expired,
                                         deadline_from=deadline_from, deadline_to=deadline_to)
@@ -1237,7 +1253,7 @@ def report_telegram_summary(
 ):
     """Send a text summary report to Telegram."""
     require_private_mode("Telegram reports")
-    user = _require_auth(user)
+    user = require_role(user, ADMIN_ROLES)
     summary = build_bids_report_summary(db, days=days, show_expired=show_expired,
                                         deadline_from=deadline_from, deadline_to=deadline_to)
     result = send_telegram_message(summary)

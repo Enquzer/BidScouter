@@ -89,6 +89,7 @@ class User(Base):
     email = Column(String, unique=True, index=True, nullable=False)
     password_hash = Column(String, nullable=False)
     token = Column(String, unique=True, nullable=True)
+    role = Column(String, default="user")   # "user" | "admin" | "developer"
     created_at = Column(DateTime, default=datetime.utcnow)
 
 
@@ -182,7 +183,27 @@ class AppSettings(Base):
 def init_db():
     Base.metadata.create_all(bind=engine)
     _migrate_existing()
-    _migrate_user_id_column()
+    _migrate_schema()
+
+
+def _migrate_schema():
+    """Add missing columns (bids.user_id, users.role) on existing databases."""
+    try:
+        from sqlalchemy import inspect, text
+        insp = inspect(engine)
+        tables = set(insp.get_table_names())
+        if "bids" in tables:
+            cols = {c["name"] for c in insp.get_columns("bids")}
+            if "user_id" not in cols:
+                with engine.begin() as conn:
+                    conn.execute(text("ALTER TABLE bids ADD COLUMN user_id VARCHAR"))
+        if "users" in tables:
+            cols = {c["name"] for c in insp.get_columns("users")}
+            if "role" not in cols:
+                with engine.begin() as conn:
+                    conn.execute(text("ALTER TABLE users ADD COLUMN role VARCHAR DEFAULT 'user'"))
+    except Exception:
+        pass
 
 
 def _migrate_existing():
@@ -214,21 +235,6 @@ def _migrate_existing():
             cur.execute(f"ALTER TABLE bids ADD COLUMN {col} {coldef}")
     conn.commit()
     conn.close()
-
-
-def _migrate_user_id_column():
-    """Add the bids.user_id column on existing SQLite or Postgres databases."""
-    try:
-        from sqlalchemy import inspect, text
-        insp = inspect(engine)
-        if "bids" not in insp.get_table_names():
-            return
-        cols = {c["name"] for c in insp.get_columns("bids")}
-        if "user_id" not in cols:
-            with engine.begin() as conn:
-                conn.execute(text("ALTER TABLE bids ADD COLUMN user_id VARCHAR"))
-    except Exception:
-        pass
 
 
 def get_db():
