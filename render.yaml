@@ -12,8 +12,6 @@ services:
     envVars:
       - key: BIDSCOUTER_HOST
         value: 0.0.0.0
-      - key: BIDSCOUTER_PUBLIC_MODE
-        value: "true"
       - key: BIDSCOUTER_USER
         sync: false
       - key: BIDSCOUTER_PASS
