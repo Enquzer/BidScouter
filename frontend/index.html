@@ -52,7 +52,7 @@
       </div>
       <div class="topbar-right">
         <div class="time-display" id="clock"></div>
-        <span id="public-mode-notice" hidden style="font-size:11px;color:#475569;background:#f1f5f9;padding:5px 8px;border-radius:6px;">Shared workspace — changes are visible to everyone</span>
+        <span id="public-mode-notice" hidden style="font-size:11px;color:#475569;background:#f1f5f9;padding:5px 8px;border-radius:6px;">Public demo — browse bids and export Excel; account-based tracking is coming soon</span>
         <div class="notification-pill" onclick="showPage('tracker')" title="CPO refunds pending">&#128176; <span id="cpo-count">0</span> CPO</div>
         <div class="notification-bell" onclick="showPage('table')" title="Unread bids">&#128276; <span id="bell-count">0</span></div>
       </div>
@@ -151,7 +151,7 @@
           <button onclick="exportCSV()" class="btn-secondary" title="Export as CSV">CSV</button>
           <button id="btn-telegram-report" onclick="sendTelegramReport()" class="btn-secondary" style="background:#229ED9;color:#fff;border-color:#1c8ac0" title="Send Excel report to configured Telegram chat/group">Telegram</button>
           <button id="btn-whatsapp-report" onclick="shareWhatsAppReport()" class="btn-secondary" style="background:#25D366;color:#fff;border-color:#1fb457" title="Share report via WhatsApp">WhatsApp</button>
-          <button onclick="markAllRead()" class="btn-secondary">Mark read</button>
+          <button id="btn-mark-all-read" onclick="markAllRead()" class="btn-secondary">Mark read</button>
         </div>        </div>
       </div>
 

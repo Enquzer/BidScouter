@@ -53,6 +53,17 @@ function updateClock() {
 function applyPublicModeUI() {
   document.body.classList.add('public-mode');
   document.querySelector('[data-page="settings"]')?.remove();
+  document.querySelector('[data-page="tracker"]')?.remove();
+  document.getElementById('page-tracker')?.remove();
+  document.querySelector('.notification-pill')?.remove();
+  document.getElementById('stat-cpo')?.closest('.stat-card')?.remove();
+  document.querySelectorAll('.card').forEach(card => {
+    const title = card.querySelector('h3')?.textContent || '';
+    if (title.includes('Application Pipeline') || title.includes('CPO / Security Refunds')) card.remove();
+  });
+  document.querySelector('#filter-appstatus')?.remove();
+  document.querySelector('#bids-table .col-status')?.remove();
+  document.getElementById('btn-mark-all-read')?.remove();
   const crawlButton = document.getElementById('crawl-now-btn');
   if (crawlButton) crawlButton.title = 'Refresh public bid sources (limited to once every 15 minutes)';
   document.querySelector('.btn-links')?.remove();
@@ -69,8 +80,8 @@ function setupNavigation() {
 }
 
 async function showPage(name) {
-  if (publicMode && name === 'settings') {
-    showToast('Settings are restricted on this public shared instance.', 'error');
+  if (publicMode && (name === 'settings' || name === 'tracker')) {
+    showToast('Application tracking requires an account. This is a read-only public demo.', 'info');
     return;
   }
   currentPage = name;
@@ -301,7 +312,7 @@ async function loadTable() {
     search:        document.getElementById('filter-search').value,
     category:      document.getElementById('filter-category').value,
     site:          document.getElementById('filter-site').value,
-    app_status:    document.getElementById('filter-appstatus').value,
+    app_status:    document.getElementById('filter-appstatus')?.value || '',
     show_expired:  document.getElementById('filter-expired').checked,
     hide_dead_links: document.getElementById('filter-hide-dead').checked,
     sort_by: sortBy, sort_dir: sortDir, limit: 1000,
@@ -360,22 +371,22 @@ function renderTable() {
     ].filter(Boolean).join(' ');
 
     return `<tr class="${rowClass}">
-      <td>
+      ${publicMode ? '' : `<td>
         <span class="app-badge app-${b.application_status}" style="cursor:pointer" onclick="openStatusModal('${b.id}')" title="Click to update stage">
           ${sc.icon} ${sc.label}
         </span>
         ${(b.application_status === 'failed' || b.application_status === 'cancelled') && !b.cpo_refund_collected && b.bid_security_type?.toLowerCase().includes('cpo') ?
           '<br><span style="font-size:11px;font-weight:700;color:#dc2626;display:inline-block;margin-top:4px">💰 Collect CPO</span>' : ''}
-      </td>
+      </td>`}
       <td>
         <div style="display:flex;align-items:flex-start;gap:6px">
           <span class="dot ${b.is_new ? 'dot-new' : 'dot-read'}" title="${b.is_new ? 'New' : 'Read'}" style="margin-top:5px;flex-shrink:0"></span>
           <div>
             <span class="cell-wrap">${esc(b.title)}</span>
             ${b.bid_number ? `<small style="color:#64748b;font-weight:600;display:block;margin-top:2px">Ref: ${esc(b.bid_number)}</small>` : ''}
-            <button class="doc-pill-btn ${(b.prepared_docs_count && b.prepared_docs_count >= (b.required_docs_count || 11)) ? 'all-ready' : (b.prepared_docs_count > 0 ? 'partial-ready' : '')}" onclick="openDocsModal('${b.id}')" title="View required documents for this bid">
+            ${publicMode ? '' : `<button class="doc-pill-btn ${(b.prepared_docs_count && b.prepared_docs_count >= (b.required_docs_count || 11)) ? 'all-ready' : (b.prepared_docs_count > 0 ? 'partial-ready' : '')}" onclick="openDocsModal('${b.id}')" title="View required documents for this bid">
               📋 ${b.prepared_docs_count || 0}/${b.required_docs_count || 11} Docs
-            </button>
+            </button>`}
           </div>
         </div>
       </td>
@@ -394,7 +405,7 @@ function renderTable() {
       <td>${linkHtml}</td>
       <td>
         <div style="display:flex;gap:4px">
-          <button class="act-btn" onclick="openDocsModal('${b.id}')" title="Document Requirements Checklist">📋</button>
+          ${publicMode ? '' : `<button class="act-btn" onclick="openDocsModal('${b.id}')" title="Document Requirements Checklist">📋</button>`}
           <button class="act-btn" onclick="openBidDetail('${b.id}')" title="View details">👁</button>
           ${publicMode ? '' : `<button class="act-btn del" onclick="deleteBid('${b.id}',this)" title="Delete">🗑</button>`}
         </div>
@@ -874,7 +885,7 @@ async function openBidDetail(id) {
     content.innerHTML = `
       <div class="modal-title">${esc(b.title)}</div>
       <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
-        <span class="app-badge app-${b.application_status}">${sc.icon} ${sc.label}</span>
+        ${publicMode ? '' : `<span class="app-badge app-${b.application_status}">${sc.icon} ${sc.label}</span>`}
         ${b.category ? `<span class="mini-tag" style="background:#e8f0fe;color:#1a73e8">${esc(b.category)}</span>` : ''}
         <span class="link-${b.link_status || 'unknown'}" style="font-size:12px">
           ${b.link_status === 'valid' ? '🟢' : b.link_status === 'dead' ? '🔴 DEAD LINK' : '⚪'} ${b.link_status || 'unchecked'}
@@ -911,13 +922,11 @@ async function openBidDetail(id) {
       </div>
       ${b.application_notes ? `<div style="background:#f8fafc;border-radius:8px;padding:12px;margin-bottom:12px;font-size:12px"><strong>📝 Notes:</strong> ${esc(b.application_notes)}</div>` : ''}
       
-      <!-- Document Requirements Summary Card -->
+      <!-- Public demo shows bid details; tracking checklist and stage editing require an account. -->
       <div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:12px 14px;margin-bottom:14px">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px">
-          <strong style="color:#0369a1;font-size:13.5px">📋 Required Documents Checklist (${b.prepared_docs_count || 0}/${b.required_docs_count || 11} Ready)</strong>
-          <button class="btn-primary" style="font-size:11.5px;padding:4px 10px;background:#0284c7;border-color:#0284c7" onclick="openDocsModal('${b.id}')">
-            Open Full Checklist ➔
-          </button>
+          <strong style="color:#0369a1;font-size:13.5px">${publicMode ? '📋 Document requirements' : `📋 Required Documents Checklist (${b.prepared_docs_count || 0}/${b.required_docs_count || 11} Ready)`}</strong>
+          ${publicMode ? '<span style="font-size:11px;color:#64748b">Checklist tracking requires an account.</span>' : `<button class="btn-primary" style="font-size:11.5px;padding:4px 10px;background:#0284c7;border-color:#0284c7" onclick="openDocsModal('${b.id}')">Open Full Checklist ➔</button>`}
         </div>
         <div style="font-size:12px;color:#334155;line-height:1.45">
           <strong>Mandatory:</strong> CPO (${b.bid_security_amount ? fmtMoney(b.bid_security_amount, b.bid_security_currency) : 'As per doc'}) • Physical Garment Sample (${fmtDeadline(b.deadline)}) • Renewed Trade License 2017 E.C. • Tax Clearance (MoR) • VAT & TIN • PPAA Supplier Registration • Signed Technical Compliance Matrix.
@@ -925,7 +934,7 @@ async function openBidDetail(id) {
       </div>
 
       <div style="display:flex;gap:8px;margin-top:4px">
-        <button class="btn-primary" onclick="closeModal();openStatusModal('${b.id}')">📝 Update Status</button>
+        ${publicMode ? '' : `<button class="btn-primary" onclick="closeModal();openStatusModal('${b.id}')">📝 Update Status</button>`}
         <button class="btn-secondary" onclick="closeModal()">Close</button>
       </div>
       <details style="margin-top:14px">
@@ -935,7 +944,7 @@ async function openBidDetail(id) {
     `;
 
     modal.style.display = 'flex'; modal.classList.add('open');
-    if (b.is_new) { await api(`/api/bids/${id}/mark_read`, 'POST'); loadStats(); }
+    if (b.is_new && !publicMode) { await api(`/api/bids/${id}/mark_read`, 'POST'); loadStats(); }
   } catch (e) { showToast('Failed to load bid', 'error'); }
 }
 
@@ -1667,7 +1676,7 @@ async function exportCSV() {
     'Link Status','Source URL','Source Site','Notes','Required Documents'];
   const rows = bids.map(b => [
     b.title, b.company, b.category, b.bid_number,
-    STATUS_CONFIG[b.application_status]?.label || b.application_status,
+    publicMode ? 'Not tracked' : (STATUS_CONFIG[b.application_status]?.label || b.application_status),
     b.deadline ? b.deadline.substring(0,16).replace('T', ' ') : '',
     b.registration_fee || '',
     b.bid_security_type, b.bid_security_amount || '',

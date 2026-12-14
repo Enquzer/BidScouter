@@ -191,6 +191,25 @@ class BidOut(BaseModel):
         from_attributes = True
 
 
+def _serialize_bid(bid: Bid) -> dict:
+    """Serialize bid data, hiding per-owner tracking in the public demo."""
+    data = BidOut.model_validate(bid).model_dump()
+    if PUBLIC_MODE:
+        data.update({
+            "application_status": "not_applied",
+            "application_notes": "",
+            "applied_date": None,
+            "doc_purchased_date": None,
+            "cpo_delivered_date": None,
+            "sample_delivered_date": None,
+            "result_date": None,
+            "cpo_refund_collected": False,
+            "prepared_documents": "[]",
+            "prepared_docs_count": 0,
+        })
+    return data
+
+
 class ApplicationUpdate(BaseModel):
     application_status: Optional[str] = None
     application_notes: Optional[str] = None
@@ -279,12 +298,14 @@ def get_bids(
     if site:
         q = q.filter(Bid.source_site_id == site)
 
-    if app_status:
+    if app_status and not PUBLIC_MODE:
         q = q.filter(Bid.application_status == app_status)
 
     if hide_dead_links:
         q = q.filter(Bid.link_status != "dead")
 
+    if PUBLIC_MODE and sort_by == "application_status":
+        sort_by = "deadline"
     sort_col_map = {
         "deadline": Bid.deadline,
         "posted_date": Bid.posted_date,
@@ -298,7 +319,8 @@ def get_bids(
     }
     col = sort_col_map.get(sort_by, Bid.deadline)
     q = q.order_by(asc(col) if sort_dir == "asc" else desc(col))
-    return q.offset(offset).limit(limit).all()
+    bids = q.offset(offset).limit(limit).all()
+    return [_serialize_bid(bid) for bid in bids]
 
 
 def _extract_fee_from_raw_text(raw_text: str, fee_keywords: list[str]) -> Optional[float]:
@@ -541,7 +563,7 @@ def export_bids_excel(
             )
             sec_val = parsed_sec if parsed_sec is not None else ""
         st_key = (b.application_status or "not_applied").strip()
-        st_label = status_labels.get(st_key, st_key)
+        st_label = "Not tracked" if PUBLIC_MODE else status_labels.get(st_key, st_key)
 
         row_data = [
             i,
@@ -561,7 +583,7 @@ def export_bids_excel(
             (b.link_status or "valid").capitalize(),
             b.source_url or "",
             b.source_site or "e-GP",
-            b.application_notes or "",
+            "" if PUBLIC_MODE else (b.application_notes or ""),
         ]
         for col_num, value in enumerate(row_data, start=1):
             ws.cell(row=row_idx, column=col_num, value=value)
@@ -686,13 +708,18 @@ def export_bids_excel(
 def get_stats(db: Session = Depends(get_db)):
     now = datetime.utcnow()
     total = db.query(Bid).count()
-    active = db.query(Bid).filter(
-        or_(
-            Bid.deadline == None,
-            Bid.deadline >= now,
-            Bid.application_status.in_(["not_applied", "doc_purchased", "cpo_delivered", "applied", "sample_delivered"])
-        )
-    ).count()
+    if PUBLIC_MODE:
+        active = db.query(Bid).filter(
+            or_(Bid.deadline == None, Bid.deadline >= now)
+        ).count()
+    else:
+        active = db.query(Bid).filter(
+            or_(
+                Bid.deadline == None,
+                Bid.deadline >= now,
+                Bid.application_status.in_(["not_applied", "doc_purchased", "cpo_delivered", "applied", "sample_delivered"])
+            )
+        ).count()
     new_today = db.query(Bid).filter(Bid.created_at >= now - timedelta(hours=24)).count()
     upcoming_30h = db.query(Bid).filter(
         Bid.deadline != None, Bid.deadline >= now,
@@ -701,16 +728,20 @@ def get_stats(db: Session = Depends(get_db)):
     unread = db.query(Bid).filter(Bid.is_new == True).count()
     dead_links = db.query(Bid).filter(Bid.link_status == "dead").count()
 
-    # CPO refund pending
-    cpo_pending = db.query(Bid).filter(
-        Bid.application_status.in_(list(CPO_REFUND_STATUSES)),
-        Bid.cpo_refund_collected == False,
-        Bid.bid_security_type.ilike("%cpo%"),
-    ).count()
+    # Tracking summaries are per-owner, so don't expose them in the public demo.
+    if PUBLIC_MODE:
+        cpo_pending = 0
+        statuses = [("not_applied", total)]
+    else:
+        cpo_pending = db.query(Bid).filter(
+            Bid.application_status.in_(list(CPO_REFUND_STATUSES)),
+            Bid.cpo_refund_collected == False,
+            Bid.bid_security_type.ilike("%cpo%"),
+        ).count()
+        statuses = db.query(Bid.application_status, func.count(Bid.id)).group_by(Bid.application_status).all()
 
     cats = db.query(Bid.category, func.count(Bid.id)).group_by(Bid.category).all()
     sites = db.query(Bid.source_site, func.count(Bid.id)).group_by(Bid.source_site).all()
-    statuses = db.query(Bid.application_status, func.count(Bid.id)).group_by(Bid.application_status).all()
 
     return {
         "total": total,
@@ -731,9 +762,10 @@ def get_bid(bid_id: str, db: Session = Depends(get_db)):
     bid = db.query(Bid).filter(Bid.id == bid_id).first()
     if not bid:
         raise HTTPException(404, "Bid not found")
-    bid.is_new = False
-    db.commit()
-    return bid
+    if not PUBLIC_MODE:
+        bid.is_new = False
+        db.commit()
+    return _serialize_bid(bid)
 
 
 @app.get("/api/bids/{bid_id}/documents")
@@ -743,7 +775,7 @@ def get_bid_documents(bid_id: str, db: Session = Depends(get_db)):
     if not bid:
         raise HTTPException(404, "Bid not found")
 
-    docs = get_required_documents_for_bid(bid)
+    docs = get_required_documents_for_bid(bid, [] if PUBLIC_MODE else None)
     total_docs = len(docs)
     prepared_docs = sum(1 for d in docs if d.get("is_prepared"))
     mandatory_docs = sum(1 for d in docs if d.get("mandatory"))
@@ -772,6 +804,7 @@ def get_bid_documents(bid_id: str, db: Session = Depends(get_db)):
 @app.post("/api/bids/{bid_id}/documents")
 def update_bid_documents(bid_id: str, payload: DocumentsUpdate, db: Session = Depends(get_db)):
     """Save which required documents have been prepared for this bid."""
+    require_private_mode("Document tracking")
     bid = db.query(Bid).filter(Bid.id == bid_id).first()
     if not bid:
         raise HTTPException(404, "Bid not found")
@@ -796,6 +829,7 @@ def update_bid_documents(bid_id: str, payload: DocumentsUpdate, db: Session = De
 @app.patch("/api/bids/{bid_id}/application")
 def update_application(bid_id: str, payload: ApplicationUpdate, db: Session = Depends(get_db)):
     """Update application tracking status and dates."""
+    require_private_mode("Application tracking")
     bid = db.query(Bid).filter(Bid.id == bid_id).first()
     if not bid:
         raise HTTPException(404, "Bid not found")
@@ -824,6 +858,7 @@ def update_application(bid_id: str, payload: ApplicationUpdate, db: Session = De
 
 @app.post("/api/bids/{bid_id}/mark_read")
 def mark_read(bid_id: str, db: Session = Depends(get_db)):
+    require_private_mode("Read-state changes")
     bid = db.query(Bid).filter(Bid.id == bid_id).first()
     if bid:
         bid.is_new = False
@@ -833,6 +868,7 @@ def mark_read(bid_id: str, db: Session = Depends(get_db)):
 
 @app.post("/api/bids/mark_all_read")
 def mark_all_read(db: Session = Depends(get_db)):
+    require_private_mode("Read-state changes")
     db.query(Bid).filter(Bid.is_new == True).update({"is_new": False})
     db.commit()
     return {"ok": True}
@@ -851,6 +887,8 @@ def delete_bid(bid_id: str, db: Session = Depends(get_db)):
 @app.get("/api/bids/cpo/pending-refunds")
 def get_cpo_pending(db: Session = Depends(get_db)):
     """Bids where CPO should be collected (failed/cancelled but not yet collected)."""
+    if PUBLIC_MODE:
+        return []
     bids = db.query(Bid).filter(
         Bid.application_status.in_(list(CPO_REFUND_STATUSES)),
         Bid.cpo_refund_collected == False,
