@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 from typing import List, Optional
 
 from io import BytesIO
-from fastapi import FastAPI, Depends, Query, HTTPException, BackgroundTasks, Request
+from fastapi import FastAPI, Depends, Query, HTTPException, BackgroundTasks, Request, Header
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, StreamingResponse, FileResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -26,7 +26,8 @@ from sqlalchemy import or_, desc, asc, func
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from backend.database import (
-    init_db, get_db, Bid, CrawlLog, AppSettings, SessionLocal,
+    init_db, get_db, Bid, CrawlLog, AppSettings, SessionLocal, User,
+    hash_password, verify_password,
     APPLICATION_STATUSES, CPO_REFUND_STATUSES
 )
 from backend.scheduler import start_scheduler, stop_scheduler, update_interval
@@ -191,23 +192,120 @@ class BidOut(BaseModel):
         from_attributes = True
 
 
-def _serialize_bid(bid: Bid) -> dict:
-    """Serialize bid data, hiding per-owner tracking in the public demo."""
-    data = BidOut.model_validate(bid).model_dump()
-    if PUBLIC_MODE:
-        data.update({
-            "application_status": "not_applied",
-            "application_notes": "",
-            "applied_date": None,
-            "doc_purchased_date": None,
-            "cpo_delivered_date": None,
-            "sample_delivered_date": None,
-            "result_date": None,
-            "cpo_refund_collected": False,
-            "prepared_documents": "[]",
-            "prepared_docs_count": 0,
-        })
+def _redact_tracking_data(data: dict) -> dict:
+    """Force tracking fields to their default (untracked) values."""
+    data["application_status"] = "not_applied"
+    data["application_notes"] = ""
+    data["applied_date"] = None
+    data["doc_purchased_date"] = None
+    data["cpo_delivered_date"] = None
+    data["sample_delivered_date"] = None
+    data["result_date"] = None
+    data["cpo_refund_collected"] = False
+    data["prepared_documents"] = "[]"
+    data["prepared_docs_count"] = 0
     return data
+
+
+def _serialize_bid(bid: Bid, current_user: Optional[User] = None) -> dict:
+    """Serialize bid data, hiding per-owner tracking from non-owners.
+
+    Tracking data is visible only to the user who owns the bid. In public
+    mode (or when nobody is logged in) it is always redacted.
+    """
+    data = BidOut.model_validate(bid).model_dump()
+    redact = PUBLIC_MODE or current_user is None or bid.user_id != current_user.id
+    if redact:
+        _redact_tracking_data(data)
+    return data
+
+
+def _bid_tracking_restricted(bid: Bid, current_user: Optional[User]) -> bool:
+    """True when tracking data for this bid must not be exposed."""
+    return PUBLIC_MODE or current_user is None or bid.user_id != current_user.id
+
+
+def _require_auth(current_user: Optional[User]) -> User:
+    if current_user is None:
+        raise HTTPException(401, "Authentication required. Log in to track bids.")
+    return current_user
+
+
+def _get_owned_bid(bid_id: str, db: Session, current_user: User) -> Bid:
+    """Fetch a bid and claim it for the current user if unowned."""
+    bid = db.query(Bid).filter(Bid.id == bid_id).first()
+    if not bid:
+        raise HTTPException(404, "Bid not found")
+    if bid.user_id is not None and bid.user_id != current_user.id:
+        raise HTTPException(403, "This bid belongs to another account.")
+    if bid.user_id is None:
+        bid.user_id = current_user.id
+        db.commit()
+    return bid
+
+
+class AuthRegisterRequest(BaseModel):
+    email: str
+    password: str
+
+
+class AuthLoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+def get_current_user(authorization: Optional[str] = Header(None, alias="Authorization")):
+    """Extract the logged-in user from a Bearer token, if any."""
+    if not authorization or not authorization.lower().startswith("bearer "):
+        return None
+    token = authorization.split(None, 1)[1].strip()
+    db = SessionLocal()
+    try:
+        return db.query(User).filter(User.token == token).first()
+    finally:
+        db.close()
+
+
+def _user_payload(user: User) -> dict:
+    return {"id": user.id, "email": user.email, "created_at": user.created_at}
+
+
+@app.post("/api/auth/register")
+def auth_register(payload: AuthRegisterRequest, db: Session = Depends(get_db)):
+    email = payload.email.strip().lower()
+    if not email or "@" not in email:
+        raise HTTPException(400, "Invalid email address")
+    if len(payload.password) < 6:
+        raise HTTPException(400, "Password must be at least 6 characters")
+    if db.query(User).filter(User.email == email).first():
+        raise HTTPException(409, "Email already registered")
+    user = User(
+        email=email,
+        password_hash=hash_password(payload.password),
+        token=secrets.token_urlsafe(32),
+    )
+    db.add(user)
+    db.commit()
+    return {"token": user.token, "user": _user_payload(user)}
+
+
+@app.post("/api/auth/login")
+def auth_login(payload: AuthLoginRequest, db: Session = Depends(get_db)):
+    email = payload.email.strip().lower()
+    user = db.query(User).filter(User.email == email).first()
+    if not user or not verify_password(payload.password, user.password_hash):
+        raise HTTPException(401, "Invalid email or password")
+    if not user.token:
+        user.token = secrets.token_urlsafe(32)
+        db.commit()
+    return {"token": user.token, "user": _user_payload(user)}
+
+
+@app.get("/api/auth/me")
+def auth_me(current_user: Optional[User] = Depends(get_current_user)):
+    if current_user is None:
+        raise HTTPException(401, "Not authenticated")
+    return _user_payload(current_user)
 
 
 class ApplicationUpdate(BaseModel):
@@ -265,6 +363,7 @@ def _apply_deadline_filters(q, *, days: int = 0, show_expired: bool = False,
 @app.get("/api/bids", response_model=List[BidOut])
 def get_bids(
     db: Session = Depends(get_db),
+    user: Optional[User] = Depends(get_current_user),
     search: str = Query(""),
     category: str = Query(""),
     site: str = Query(""),
@@ -280,6 +379,9 @@ def get_bids(
     offset: int = Query(0),
 ):
     q = db.query(Bid)
+    # Tracking is only visible to the owner; if any bid is not owned by the
+    # requester (or nobody is logged in), tracking fields are redacted.
+    redact_all = PUBLIC_MODE or user is None or db.query(Bid).filter(Bid.user_id != user.id).count() > 0
     q = _apply_deadline_filters(q, days=days, show_expired=show_expired,
                                 deadline_from=deadline_from, deadline_to=deadline_to)
 
@@ -298,13 +400,13 @@ def get_bids(
     if site:
         q = q.filter(Bid.source_site_id == site)
 
-    if app_status and not PUBLIC_MODE:
+    if app_status and not redact_all:
         q = q.filter(Bid.application_status == app_status)
 
     if hide_dead_links:
         q = q.filter(Bid.link_status != "dead")
 
-    if PUBLIC_MODE and sort_by == "application_status":
+    if sort_by == "application_status" and (redact_all or user is None):
         sort_by = "deadline"
     sort_col_map = {
         "deadline": Bid.deadline,
@@ -320,7 +422,7 @@ def get_bids(
     col = sort_col_map.get(sort_by, Bid.deadline)
     q = q.order_by(asc(col) if sort_dir == "asc" else desc(col))
     bids = q.offset(offset).limit(limit).all()
-    return [_serialize_bid(bid) for bid in bids]
+    return [_serialize_bid(bid, user) for bid in bids]
 
 
 def _extract_fee_from_raw_text(raw_text: str, fee_keywords: list[str]) -> Optional[float]:
@@ -338,6 +440,7 @@ def _extract_fee_from_raw_text(raw_text: str, fee_keywords: list[str]) -> Option
 @app.get("/api/bids/export/excel")
 def export_bids_excel(
     db: Session = Depends(get_db),
+    user: Optional[User] = Depends(get_current_user),
     search: str = Query(""),
     category: str = Query(""),
     site: str = Query(""),
@@ -357,6 +460,8 @@ def export_bids_excel(
     from openpyxl.drawing.image import Image as XLImage
 
     q = db.query(Bid)
+    # Tracking is redacted unless the requester owns every bid.
+    redact_all = PUBLIC_MODE or user is None or db.query(Bid).filter(Bid.user_id != user.id).count() > 0
     q = _apply_deadline_filters(q, days=days, show_expired=show_expired,
                                 deadline_from=deadline_from, deadline_to=deadline_to)
     if search:
@@ -371,7 +476,7 @@ def export_bids_excel(
         q = q.filter(Bid.category.ilike(f"%{category}%"))
     if site:
         q = q.filter(Bid.source_site_id == site)
-    if app_status:
+    if app_status and not redact_all:
         q = q.filter(Bid.application_status == app_status)
     if hide_dead_links:
         q = q.filter(Bid.link_status != "dead")
@@ -563,7 +668,9 @@ def export_bids_excel(
             )
             sec_val = parsed_sec if parsed_sec is not None else ""
         st_key = (b.application_status or "not_applied").strip()
-        st_label = "Not tracked" if PUBLIC_MODE else status_labels.get(st_key, st_key)
+        if redact_all:
+            st_key = "not_applied"
+        st_label = "Not tracked" if (redact_all or PUBLIC_MODE) else status_labels.get(st_key, st_key)
 
         row_data = [
             i,
@@ -583,7 +690,7 @@ def export_bids_excel(
             (b.link_status or "valid").capitalize(),
             b.source_url or "",
             b.source_site or "e-GP",
-            "" if PUBLIC_MODE else (b.application_notes or ""),
+            "" if (redact_all or PUBLIC_MODE) else (b.application_notes or ""),
         ]
         for col_num, value in enumerate(row_data, start=1):
             ws.cell(row=row_idx, column=col_num, value=value)
@@ -705,10 +812,14 @@ def export_bids_excel(
 
 
 @app.get("/api/bids/stats/summary")
-def get_stats(db: Session = Depends(get_db)):
+def get_stats(db: Session = Depends(get_db),
+              user: Optional[User] = Depends(get_current_user)):
     now = datetime.utcnow()
     total = db.query(Bid).count()
-    if PUBLIC_MODE:
+    # Tracking summaries are per-owner; redact them unless the requester
+    # owns every bid (or nobody is logged in / public mode).
+    redact_tracking = PUBLIC_MODE or user is None or db.query(Bid).filter(Bid.user_id != user.id).count() > 0
+    if redact_tracking:
         active = db.query(Bid).filter(
             or_(Bid.deadline == None, Bid.deadline >= now)
         ).count()
@@ -729,7 +840,7 @@ def get_stats(db: Session = Depends(get_db)):
     dead_links = db.query(Bid).filter(Bid.link_status == "dead").count()
 
     # Tracking summaries are per-owner, so don't expose them in the public demo.
-    if PUBLIC_MODE:
+    if redact_tracking:
         cpo_pending = 0
         statuses = [("not_applied", total)]
     else:
@@ -758,24 +869,27 @@ def get_stats(db: Session = Depends(get_db)):
 
 
 @app.get("/api/bids/{bid_id}", response_model=BidOut)
-def get_bid(bid_id: str, db: Session = Depends(get_db)):
+def get_bid(bid_id: str, db: Session = Depends(get_db),
+            user: Optional[User] = Depends(get_current_user)):
     bid = db.query(Bid).filter(Bid.id == bid_id).first()
     if not bid:
         raise HTTPException(404, "Bid not found")
-    if not PUBLIC_MODE:
+    if not _bid_tracking_restricted(bid, user):
         bid.is_new = False
         db.commit()
-    return _serialize_bid(bid)
+    return _serialize_bid(bid, user)
 
 
 @app.get("/api/bids/{bid_id}/documents")
-def get_bid_documents(bid_id: str, db: Session = Depends(get_db)):
+def get_bid_documents(bid_id: str, db: Session = Depends(get_db),
+                      user: Optional[User] = Depends(get_current_user)):
     """Return tailored document requirements for this specific bid request."""
     bid = db.query(Bid).filter(Bid.id == bid_id).first()
     if not bid:
         raise HTTPException(404, "Bid not found")
 
-    docs = get_required_documents_for_bid(bid, [] if PUBLIC_MODE else None)
+    redacted = _bid_tracking_restricted(bid, user)
+    docs = get_required_documents_for_bid(bid, [] if redacted else None)
     total_docs = len(docs)
     prepared_docs = sum(1 for d in docs if d.get("is_prepared"))
     mandatory_docs = sum(1 for d in docs if d.get("mandatory"))
@@ -802,12 +916,12 @@ def get_bid_documents(bid_id: str, db: Session = Depends(get_db)):
 
 
 @app.post("/api/bids/{bid_id}/documents")
-def update_bid_documents(bid_id: str, payload: DocumentsUpdate, db: Session = Depends(get_db)):
+def update_bid_documents(bid_id: str, payload: DocumentsUpdate, db: Session = Depends(get_db),
+                         user: Optional[User] = Depends(get_current_user)):
     """Save which required documents have been prepared for this bid."""
     require_private_mode("Document tracking")
-    bid = db.query(Bid).filter(Bid.id == bid_id).first()
-    if not bid:
-        raise HTTPException(404, "Bid not found")
+    user = _require_auth(user)
+    bid = _get_owned_bid(bid_id, db, user)
 
     bid.prepared_documents = json.dumps(payload.prepared_document_ids)
     bid.updated_at = datetime.utcnow()
@@ -827,12 +941,12 @@ def update_bid_documents(bid_id: str, payload: DocumentsUpdate, db: Session = De
 
 
 @app.patch("/api/bids/{bid_id}/application")
-def update_application(bid_id: str, payload: ApplicationUpdate, db: Session = Depends(get_db)):
+def update_application(bid_id: str, payload: ApplicationUpdate, db: Session = Depends(get_db),
+                       user: Optional[User] = Depends(get_current_user)):
     """Update application tracking status and dates."""
     require_private_mode("Application tracking")
-    bid = db.query(Bid).filter(Bid.id == bid_id).first()
-    if not bid:
-        raise HTTPException(404, "Bid not found")
+    user = _require_auth(user)
+    bid = _get_owned_bid(bid_id, db, user)
 
     data = payload.model_dump(exclude_none=True)
     for k, v in data.items():
@@ -857,37 +971,45 @@ def update_application(bid_id: str, payload: ApplicationUpdate, db: Session = De
 
 
 @app.post("/api/bids/{bid_id}/mark_read")
-def mark_read(bid_id: str, db: Session = Depends(get_db)):
+def mark_read(bid_id: str, db: Session = Depends(get_db),
+              user: Optional[User] = Depends(get_current_user)):
     require_private_mode("Read-state changes")
-    bid = db.query(Bid).filter(Bid.id == bid_id).first()
-    if bid:
-        bid.is_new = False
-        db.commit()
+    user = _require_auth(user)
+    bid = _get_owned_bid(bid_id, db, user)
+    bid.is_new = False
+    db.commit()
     return {"ok": True}
 
 
 @app.post("/api/bids/mark_all_read")
-def mark_all_read(db: Session = Depends(get_db)):
+def mark_all_read(db: Session = Depends(get_db),
+                  user: Optional[User] = Depends(get_current_user)):
     require_private_mode("Read-state changes")
-    db.query(Bid).filter(Bid.is_new == True).update({"is_new": False})
+    user = _require_auth(user)
+    db.query(Bid).filter(Bid.is_new == True, Bid.user_id == user.id).update({"is_new": False})
     db.commit()
     return {"ok": True}
 
 
 @app.delete("/api/bids/{bid_id}")
-def delete_bid(bid_id: str, db: Session = Depends(get_db)):
+def delete_bid(bid_id: str, db: Session = Depends(get_db),
+                user: Optional[User] = Depends(get_current_user)):
     require_private_mode("Bid deletion")
-    bid = db.query(Bid).filter(Bid.id == bid_id).first()
-    if bid:
-        db.delete(bid)
-        db.commit()
+    user = _require_auth(user)
+    bid = _get_owned_bid(bid_id, db, user)
+    db.delete(bid)
+    db.commit()
     return {"ok": True}
 
 
 @app.get("/api/bids/cpo/pending-refunds")
-def get_cpo_pending(db: Session = Depends(get_db)):
+def get_cpo_pending(db: Session = Depends(get_db),
+                    user: Optional[User] = Depends(get_current_user)):
     """Bids where CPO should be collected (failed/cancelled but not yet collected)."""
     if PUBLIC_MODE:
+        return []
+    redact = user is None or db.query(Bid).filter(Bid.user_id != user.id).count() > 0
+    if redact:
         return []
     bids = db.query(Bid).filter(
         Bid.application_status.in_(list(CPO_REFUND_STATUSES)),
@@ -933,16 +1055,20 @@ async def crawl_now(background_tasks: BackgroundTasks):
 
 
 @app.post("/api/links/check")
-async def check_links_now(background_tasks: BackgroundTasks):
+async def check_links_now(background_tasks: BackgroundTasks,
+                          user: Optional[User] = Depends(get_current_user)):
     """Trigger link health check."""
     require_private_mode("Manual link checking")
+    user = _require_auth(user)
     background_tasks.add_task(check_all_links, 100)
     return {"status": "link check started"}
 
 
 @app.get("/api/crawl/logs")
-def get_crawl_logs(db: Session = Depends(get_db), limit: int = 50):
+def get_crawl_logs(db: Session = Depends(get_db), limit: int = 50,
+                    user: Optional[User] = Depends(get_current_user)):
     require_private_mode("Crawl logs")
+    user = _require_auth(user)
     logs = db.query(CrawlLog).order_by(desc(CrawlLog.started_at)).limit(limit).all()
     return [{
         "id": l.id, "site_id": l.site_id, "site_name": l.site_name,
@@ -977,8 +1103,10 @@ def get_settings():
 
 
 @app.put("/api/settings")
-def update_settings(payload: dict):
+def update_settings(payload: dict,
+                    user: Optional[User] = Depends(get_current_user)):
     require_private_mode("Settings changes")
+    user = _require_auth(user)
     with open(SETTINGS_PATH, encoding="utf-8") as f:
         current = json.load(f)
     if "credentials" in payload:
@@ -1033,6 +1161,7 @@ def get_messaging_settings_api():
 @app.post("/api/share/telegram")
 def share_telegram(
     db: Session = Depends(get_db),
+    user: Optional[User] = Depends(get_current_user),
     search: str = Query(""),
     category: str = Query(""),
     site: str = Query(""),
@@ -1047,7 +1176,8 @@ def share_telegram(
 ):
     """Generate the Excel export and send it to configured Telegram chat."""
     require_private_mode("Telegram sharing")
-    resp = export_bids_excel(db=db, search=search, category=category, site=site, app_status=app_status,
+    user = _require_auth(user)
+    resp = export_bids_excel(db=db, user=user, search=search, category=category, site=site, app_status=app_status,
                              sort_by=sort_by, sort_dir=sort_dir, days=days, deadline_from=deadline_from,
                              deadline_to=deadline_to, show_expired=show_expired, hide_dead_links=hide_dead_links)
     body = b""
@@ -1071,6 +1201,7 @@ def share_telegram(
 @app.post("/api/share/whatsapp")
 def share_whatsapp(
     db: Session = Depends(get_db),
+    user: Optional[User] = Depends(get_current_user),
     days: int = Query(0),
     deadline_from: str = Query(""),
     deadline_to: str = Query(""),
@@ -1078,6 +1209,7 @@ def share_whatsapp(
 ):
     """Build a WhatsApp share link (and optionally send via Cloud API if configured)."""
     require_private_mode("WhatsApp sharing")
+    user = _require_auth(user)
     cfg = get_messaging_settings().get("whatsapp", {})
     summary = build_bids_report_summary(db, days=days, show_expired=show_expired,
                                         deadline_from=deadline_from, deadline_to=deadline_to)
@@ -1097,6 +1229,7 @@ def share_whatsapp(
 @app.post("/api/report/telegram-summary")
 def report_telegram_summary(
     db: Session = Depends(get_db),
+    user: Optional[User] = Depends(get_current_user),
     days: int = Query(0),
     deadline_from: str = Query(""),
     deadline_to: str = Query(""),
@@ -1104,6 +1237,7 @@ def report_telegram_summary(
 ):
     """Send a text summary report to Telegram."""
     require_private_mode("Telegram reports")
+    user = _require_auth(user)
     summary = build_bids_report_summary(db, days=days, show_expired=show_expired,
                                         deadline_from=deadline_from, deadline_to=deadline_to)
     result = send_telegram_message(summary)

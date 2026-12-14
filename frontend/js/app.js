@@ -13,6 +13,7 @@ let charts = {};
 let settingsData = {};
 let statusMeta = [];
 let publicMode = false;
+let currentUser = null;
 let _debounceTimer = null;
 
 // ── STATUS CONFIG ────────────────────────────────────────────────────────────
@@ -35,8 +36,21 @@ document.addEventListener('DOMContentLoaded', async () => {
   setupNavigation();
   setupTableSorting();
   const appConfig = await api('/api/app-config').catch(() => ({}));
-  publicMode = appConfig.public_mode === true;
+  // Restore a previous login (if any) before deciding public mode.
+  const storedToken = localStorage.getItem('bidscouter_token');
+  if (storedToken) {
+    try {
+      currentUser = await api('/api/auth/me');
+    } catch (e) {
+      localStorage.removeItem('bidscouter_token');
+    }
+  }
+  publicMode = appConfig.public_mode === true && !currentUser;
   if (publicMode) applyPublicModeUI();
+  if (currentUser) {
+    const u = document.getElementById('auth-user');
+    if (u) { u.hidden = false; u.textContent = currentUser.email || ''; }
+  }
   await loadSettings();
   await populateSiteFilter();
   await showPage('dashboard');
@@ -1892,6 +1906,8 @@ async function populateSiteFilter() {
 // ── HELPERS ───────────────────────────────────────────────────────────────────
 async function api(path, method='GET', body=null) {
   const opts = { method, headers: {} };
+  const token = localStorage.getItem('bidscouter_token');
+  if (token) opts.headers['Authorization'] = 'Bearer ' + token;
   if (body) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
   const r = await fetch(API + path, opts);
   if (!r.ok) throw new Error(`API ${path}: ${r.status}`);
@@ -1968,6 +1984,61 @@ function showToast(msg, type='info') {
   t.innerHTML = `<span>${type==='success'?'✅':type==='error'?'❌':type==='warning'?'⚠':'ℹ'}</span><span>${esc(msg)}</span>`;
   c.appendChild(t);
   setTimeout(() => t.remove(), 4500);
+}
+
+// ── AUTH (register / login) ──────────────────────────────────────────────────
+let authMode = 'login';
+
+function setAuthMode(mode) {
+  authMode = mode;
+  const t = document.getElementById('auth-modal-title');
+  if (t) t.textContent = mode === 'login' ? 'Sign in' : 'Create account';
+}
+
+function showLoginModal() {
+  const modal = document.getElementById('auth-modal');
+  if (!modal) return;
+  modal.style.display = 'flex';
+  modal.classList.add('open');
+  setAuthMode('login');
+}
+
+function closeAuthModal(e) {
+  if (e && e.target && e.target.id === 'auth-modal') {
+    const modal = document.getElementById('auth-modal');
+    modal.style.display = 'none';
+    modal.classList.remove('open');
+  }
+}
+
+function switchAuthMode() {
+  setAuthMode(authMode === 'login' ? 'register' : 'login');
+}
+
+async function authSubmit(e) {
+  e.preventDefault();
+  const email = (getVal('auth-email') || '').trim();
+  const password = getVal('auth-password');
+  if (!email || !password) {
+    showToast('Email and password are required', 'warning');
+    return false;
+  }
+  try {
+    const path = authMode === 'login' ? '/api/auth/login' : '/api/auth/register';
+    const r = await api(path, 'POST', { email, password });
+    localStorage.setItem('bidscouter_token', r.token);
+    currentUser = r.user;
+    location.reload();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+  return false;
+}
+
+async function logoutUser() {
+  localStorage.removeItem('bidscouter_token');
+  currentUser = null;
+  location.reload();
 }
 
 if ('Notification' in window) Notification.requestPermission();

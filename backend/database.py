@@ -2,6 +2,8 @@
 BidScouter - Database models and initialization
 """
 import uuid
+import hashlib
+import secrets
 from datetime import datetime
 from sqlalchemy import (
     create_engine, Column, String, Float, Boolean,
@@ -59,10 +61,42 @@ APPLICATION_STATUSES = [
 CPO_REFUND_STATUSES = {"failed", "cancelled"}
 
 
+# ── User accounts (register/login) ───────────────────────────────────────────
+def hash_password(password: str) -> str:
+    """Hash a password with PBKDF2-HMAC-SHA256 (stdlib only, no extra deps)."""
+    salt = secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac(
+        "sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000
+    )
+    return f"pbkdf2_sha256${salt}${digest.hex()}"
+
+
+def verify_password(password: str, stored: str) -> bool:
+    try:
+        _, salt, digest = stored.strip().split("$")
+        candidate = hashlib.pbkdf2_hmac(
+            "sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000
+        )
+        return secrets.compare_digest(candidate.hex(), digest)
+    except Exception:
+        return False
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    email = Column(String, unique=True, index=True, nullable=False)
+    password_hash = Column(String, nullable=False)
+    token = Column(String, unique=True, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
 class Bid(Base):
     __tablename__ = "bids"
 
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id = Column(String, default=None)   # Owner user id (None = shared/crawled bid)
     title = Column(String, nullable=False)
     company = Column(String, default="")
     category = Column(String, default="")
@@ -148,6 +182,7 @@ class AppSettings(Base):
 def init_db():
     Base.metadata.create_all(bind=engine)
     _migrate_existing()
+    _migrate_user_id_column()
 
 
 def _migrate_existing():
@@ -159,6 +194,7 @@ def _migrate_existing():
     cur = conn.cursor()
     existing = {row[1] for row in cur.execute("PRAGMA table_info(bids)")}
     new_cols = {
+        "user_id": "TEXT",
         "application_status": "TEXT DEFAULT 'not_applied'",
         "application_notes": "TEXT DEFAULT ''",
         "applied_date": "DATETIME",
@@ -178,6 +214,21 @@ def _migrate_existing():
             cur.execute(f"ALTER TABLE bids ADD COLUMN {col} {coldef}")
     conn.commit()
     conn.close()
+
+
+def _migrate_user_id_column():
+    """Add the bids.user_id column on existing SQLite or Postgres databases."""
+    try:
+        from sqlalchemy import inspect, text
+        insp = inspect(engine)
+        if "bids" not in insp.get_table_names():
+            return
+        cols = {c["name"] for c in insp.get_columns("bids")}
+        if "user_id" not in cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE bids ADD COLUMN user_id VARCHAR"))
+    except Exception:
+        pass
 
 
 def get_db():

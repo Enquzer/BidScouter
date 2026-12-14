@@ -53,7 +53,9 @@
       "high visibility",
       "hi-visibility",
       "hi-vis",
-      "workwear"
+      "workwear",
+      "jacket",
+      "throuser"
     ]
   },
   "credentials": {
@@ -117,7 +119,31 @@
       {
         "id": "mercato",
         "name": "Mercato Tenders",
-        "url": "https://mercato.com.et",
+        "url": "https://www.2merkato.com/",
+        "username": "",
+        "password": "",
+        "enabled": true
+      },
+      {
+        "id": "tender2merkato",
+        "name": "2Merkato Tenders",
+        "url": "https://tender.2merkato.com/",
+        "username": "",
+        "password": "",
+        "enabled": true
+      },
+      {
+        "id": "afrotender",
+        "name": "AfroTender (Ethiopia Tenders)",
+        "url": "https://afrotender.com/",
+        "username": "",
+        "password": "",
+        "enabled": true
+      },
+      {
+        "id": "ethiopiantenders",
+        "name": "EthiopianTenders",
+        "url": "https://www.ethiopiantenders.com/",
         "username": "",
         "password": "",
         "enabled": true

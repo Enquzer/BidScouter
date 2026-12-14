@@ -52,7 +52,9 @@
       </div>
       <div class="topbar-right">
         <div class="time-display" id="clock"></div>
-        <span id="public-mode-notice" hidden style="font-size:11px;color:#475569;background:#f1f5f9;padding:5px 8px;border-radius:6px;">Public demo — browse bids and export Excel; account-based tracking is coming soon</span>
+        <button class="btn-primary" id="btn-signin" onclick="showLoginModal()" style="font-size:12px;padding:6px 12px;">Sign in / Register</button>
+        <span id="auth-user" hidden style="font-size:12px;color:#475569;"></span>
+        <span id="public-mode-notice" hidden style="font-size:11px;color:#475569;background:#f1f5f9;padding:5px 8px;border-radius:6px;">Public demo — browse bids and export Excel; tracking requires an account</span>
         <div class="notification-pill" onclick="showPage('tracker')" title="CPO refunds pending">&#128176; <span id="cpo-count">0</span> CPO</div>
         <div class="notification-bell" onclick="showPage('table')" title="Unread bids">&#128276; <span id="bell-count">0</span></div>
       </div>
@@ -388,6 +390,21 @@
   </main>
 
   <!-- â•â•â•â•â•â•â•â•â•â•â•â• BID DETAIL MODAL â•â•â•â•â•â•â•â•â•â•â•â• -->
+  <div id="auth-modal" class="modal-overlay" onclick="closeAuthModal(event)">
+    <div class="modal-box" style="max-width:380px">
+      <h3 id="auth-modal-title">Sign in</h3>
+      <form id="auth-form" onsubmit="return authSubmit(event)">
+        <input id="auth-email" placeholder="Email" style="width:100%;margin-bottom:8px;padding:8px;border:1px solid #cbd5e1;border-radius:6px;" />
+        <input id="auth-password" type="password" placeholder="Password" style="width:100%;margin-bottom:8px;padding:8px;border:1px solid #cbd5e1;border-radius:6px;" />
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <button type="submit" class="btn-primary">Sign in</button>
+          <button type="button" class="btn-secondary" onclick="switchAuthMode()">Create account</button>
+        </div>
+      </form>
+      <p style="font-size:11px;color:#64748b;margin-top:10px">New here? Create an account to track applications, documents and statuses on your own data.</p>
+    </div>
+  </div>
+
   <div id="bid-modal" class="modal-overlay" onclick="closeModalOverlay(event)">
     <div class="modal-box" id="modal-box">
       <button class="modal-close" onclick="closeModal()">âœ•</button>
