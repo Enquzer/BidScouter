@@ -506,6 +506,7 @@ a:hover {
   width: 100%;
   max-width: 100%;
   overflow-x: auto;
+  overflow-y: hidden;
   -webkit-overflow-scrolling: touch;
   background: var(--card);
   border-radius: var(--radius);
@@ -516,18 +517,20 @@ a:hover {
 
 .bids-tbl {
   width: 100%;
+  min-width: 1180px;
   table-layout: fixed;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   font-size: 12.5px;
 }
 .bids-tbl th {
   background: #f8fafc;
   color: var(--text);
-  padding: 10px 8px;
+  padding: 11px 10px;
   white-space: normal;
   line-height: 1.25;
   font-weight: 700;
-  font-size: 12px;
+  font-size: 11.5px;
   border-bottom: 2px solid var(--border);
   position: sticky;
   top: 0;
@@ -535,7 +538,7 @@ a:hover {
   cursor: pointer;
   user-select: none;
   text-align: left;
-  vertical-align: middle;
+  vertical-align: bottom;
   box-sizing: border-box;
 }
 .bids-tbl th:hover { background: #e2e8f0; }
@@ -543,36 +546,125 @@ a:hover {
 .bids-tbl th.sort-desc::after { content: ' ▼'; font-size: 10px; color: var(--primary); }
 
 .bids-tbl td {
-  padding: 10px 8px;
+  padding: 10px 10px;
   border-bottom: 1px solid var(--border-light);
   vertical-align: top;
   line-height: 1.4;
-  font-size: 12.5px;
+  font-size: 12px;
   word-break: break-word;
   overflow-wrap: anywhere;
   white-space: normal;
   box-sizing: border-box;
+  min-width: 0;
 }
 .bids-tbl tr:hover td { background: #f8fafc; }
 .bids-tbl tr.row-new td { background: #fffbeb; }
-.bids-tbl tr.row-dead td { opacity: 0.75; }
+.bids-tbl tr.row-dead td { opacity: 0.78; }
 .bids-tbl tr.row-secured td { background: #f0fdf4; }
 .bids-tbl tr.row-failed td  { background: #fef2f2; }
-.bids-tbl tr.row-cancelled td { background: #faf5ff; }
+.bids-tbl tr.row-cancelled td { background: #f8fafc; opacity: 0.72; }
+.bids-tbl tr:last-child td { border-bottom: none; }
 
-/* All Bids Table Proportional Fixed Widths (Sum = 100%, 100% visible on screen) */
-.col-status { width: 9%; }
-.col-title  { width: 22%; }
-.col-co     { width: 15%; }
-.col-cat    { width: 7.5%; }
-.col-dl     { width: 9%; }
-.col-fee    { width: 5.5%; }
-.col-sec    { width: 7.5%; }
-.col-amt    { width: 8%; }
-.col-loc    { width: 8.5%; }
-.col-con    { width: 8%; }
-.col-link   { width: 4.5%; }
-.col-act    { width: 5.5%; }
+.bids-tbl .col-status, .bids-tbl col.cg-status { width: 9%; }
+.bids-tbl .col-title,  .bids-tbl col.cg-title  { width: 18%; }
+.bids-tbl .col-co,     .bids-tbl col.cg-company{ width: 11%; }
+.bids-tbl .col-cat,    .bids-tbl col.cg-category{ width: 9%; }
+.bids-tbl .col-dl,     .bids-tbl col.cg-deadline{ width: 9%; }
+.bids-tbl .col-fee,    .bids-tbl col.cg-fee    { width: 6%; }
+.bids-tbl .col-sec,    .bids-tbl col.cg-security{ width: 7%; }
+.bids-tbl .col-amt,    .bids-tbl col.cg-amount { width: 8%; }
+.bids-tbl .col-loc,    .bids-tbl col.cg-location{ width: 8%; }
+.bids-tbl .col-con,    .bids-tbl col.cg-contact{ width: 10%; }
+.bids-tbl .col-link,   .bids-tbl col.cg-link   { width: 6%; }
+.bids-tbl .col-act,    .bids-tbl col.cg-actions{ width: 7%; }
+.bids-tbl th.col-link, .bids-tbl td.cell-link { text-align: center; }
+.bids-tbl th.col-act,  .bids-tbl td.cell-actions { text-align: right; }
+
+.title-cell { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.title-cell .dot { margin-top: 4px; flex-shrink: 0; }
+.title-cell-body { min-width: 0; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.ref-line { display: block; font-size: 10.5px; line-height: 1.35; color: #64748b; font-weight: 600; word-break: break-word; overflow-wrap: anywhere; }
+
+.company-name, .location-text { display: block; line-height: 1.4; color: #334155; }
+.muted-dash { color: #94a3b8; }
+
+.cat-pill {
+  display: inline-flex; align-items: flex-start; max-width: 100%;
+  padding: 4px 8px; border-radius: 999px; background: #e8f0fe; color: #1a56db;
+  border: 1px solid #c7d7fe; font-size: 10.5px; font-weight: 700; line-height: 1.3;
+  white-space: normal; word-break: break-word; overflow-wrap: anywhere;
+}
+.cat-pill-text { display: block; min-width: 0; }
+
+.deadline-wrap { display: inline-flex; align-items: flex-start; gap: 6px; min-width: 0; max-width: 100%; }
+.deadline-indicator {
+  flex: 0 0 16px; width: 16px; height: 16px; margin-top: 1px;
+  border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 10px; font-weight: 800; line-height: 1; color: #64748b; background: transparent;
+}
+.deadline-indicator.is-urgent { background: #fee2e2; color: #dc2626; border: 1px solid #fecaca; }
+.deadline-indicator.is-expired { background: #f1f5f9; color: #64748b; border: 1px solid #e2e8f0; }
+.deadline-indicator.is-ok { width: 0; flex-basis: 0; margin: 0; border: 0; overflow: hidden; }
+.deadline-text { display: block; min-width: 0; font-size: 12px; line-height: 1.35; font-weight: 700; white-space: normal; word-break: break-word; overflow-wrap: anywhere; }
+.deadline-wrap.dl-urgent .deadline-text { color: #dc2626; }
+.deadline-wrap.dl-soon .deadline-text { color: #d97706; }
+.deadline-wrap.dl-ok .deadline-text { color: #16a34a; }
+.deadline-wrap.dl-expired .deadline-text { color: #64748b; font-weight: 600; }
+
+.money-text { display: inline-block; line-height: 1.35; white-space: normal; word-break: break-word; }
+.money-strong { font-weight: 700; color: #0f172a; }
+.sec-badge { display: inline-flex; align-items: center; max-width: 100%; padding: 4px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; line-height: 1.25; white-space: normal; word-break: break-word; overflow-wrap: anywhere; text-align: center; }
+
+.contact-stack { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.contact-line { display: flex; align-items: flex-start; gap: 6px; min-width: 0; font-size: 11px; line-height: 1.35; color: #334155; text-decoration: none; margin: 0; }
+.contact-k { flex: 0 0 34px; font-size: 9px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; color: #64748b; padding-top: 2px; }
+.contact-v { min-width: 0; overflow-wrap: anywhere; word-break: break-word; color: #334155; }
+a.contact-v { color: #1d4ed8; text-decoration: none; }
+a.contact-v:hover { text-decoration: underline; }
+.contact-email { overflow-wrap: anywhere; word-break: break-all; }
+
+.app-badge { gap: 5px; padding: 4px 8px; border-radius: 999px; font-size: 10.5px; max-width: 100%; }
+.app-badge-icon { flex: 0 0 auto; line-height: 1; }
+.app-badge-label { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+.cpo-warn { display: inline-block; margin-top: 6px; font-size: 10px; font-weight: 800; color: #dc2626; line-height: 1.3; }
+.actions-wrap { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; max-width: 100%; }
+.act-btn { min-width: 30px; min-height: 30px; padding: 5px 7px; line-height: 1; }
+.link-cell { display: inline-flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.link-pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; border-radius: 999px; font-size: 10px; font-weight: 700; line-height: 1.2; white-space: nowrap; background: #f8fafc; border: 1px solid #e2e8f0; color: #475569; max-width: 100%; }
+.link-pill-text { min-width: 0; }
+.link-dot { width: 7px; height: 7px; border-radius: 999px; background: #94a3b8; flex: 0 0 auto; }
+.link-pill.link-valid .link-dot { background: #16a34a; }
+.link-pill.link-dead .link-dot { background: #dc2626; }
+.link-pill.link-redirect .link-dot { background: #d97706; }
+.link-pill.link-timeout .link-dot { background: #475569; }
+.link-pill.link-unknown .link-dot { background: #94a3b8; }
+.link-pill.link-dead { color: #b91c1c; background: #fef2f2; border-color: #fecaca; }
+.link-pill.link-valid { color: #166534; background: #f0fdf4; border-color: #bbf7d0; }
+.link-open-btn { text-decoration: none; font-weight: 800; }
+
+.bids-mobile-cards { display: none; }
+.bid-card { background: var(--card); border: 1px solid var(--border-light); border-radius: 12px; box-shadow: var(--shadow); padding: 14px; margin-bottom: 12px; min-width: 0; }
+.bid-card.is-new { border-color: #fde68a; background: #fffef8; }
+.bid-card.is-dead { opacity: 0.86; }
+.bid-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; min-width: 0; }
+.bid-card-title-wrap { min-width: 0; flex: 1; }
+.bid-card-title-row { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.bid-card-title-row .dot { margin-top: 5px; flex: 0 0 auto; }
+.bid-card-title { margin: 0; font-size: 14px; line-height: 1.4; font-weight: 700; color: var(--text); word-break: break-word; overflow-wrap: anywhere; }
+.bid-card-ref { margin-top: 4px; padding-left: 18px; font-size: 11px; color: #64748b; font-weight: 600; word-break: break-word; overflow-wrap: anywhere; }
+.bid-card-deadline { flex: 0 0 auto; max-width: 42%; justify-content: flex-end; text-align: right; }
+.bid-card-deadline .deadline-text { text-align: right; }
+.bid-card-grid { display: grid; grid-template-columns: 1fr; gap: 8px; min-width: 0; }
+.bid-card-row { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 10px; align-items: flex-start; min-width: 0; padding: 6px 0; border-top: 1px dashed #edf2f7; }
+.bid-card-row:first-child { border-top: 0; padding-top: 0; }
+.bid-card-label { font-size: 10px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: #64748b; line-height: 1.4; padding-top: 2px; }
+.bid-card-value { min-width: 0; font-size: 12px; line-height: 1.45; color: #334155; overflow-wrap: anywhere; word-break: break-word; }
+.bid-card-footer { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border-light); flex-wrap: wrap; }
+.bid-card-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.bid-card-actions { margin-left: auto; }
+.doc-pill-static { display: inline-flex; align-items: center; gap: 4px; background: #f1f5f9; border: 1px solid #cbd5e1; color: #334155; font-size: 11px; font-weight: 600; padding: 4px 8px; border-radius: 6px; line-height: 1.3; }
+.doc-pill-static.all-ready { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
+.doc-pill-static.partial-ready { background: #fffbeb; border-color: #fde68a; color: #92400e; }
 
 .cell-clip {
   white-space: normal !important;
@@ -630,7 +722,7 @@ a:hover {
 
 /* Security Badges */
 .sec-badge {
-  display: inline-block;
+  display: inline-flex;
   padding: 3px 8px;
   border-radius: 6px;
   font-size: 11px;
@@ -1502,17 +1594,24 @@ a:hover {
   gap: 10px;
 }
 
-/* ── Narrow-screen table overlap fixes ──
-   Give bid tables a minimum width so columns no longer overlap on
-   narrow/mobile windows; the scroll wrapper handles the overflow. */
-.table-scroll-wrapper .bids-tbl,
-#tracker-table-container .bids-tbl {
-  min-width: 720px;
+/* ── Responsive bids layout ──
+   Desktop: table with fixed column tracks + horizontal scroll fallback.
+   Mobile (< 900px): stacked cards, no horizontal page overflow. */
+.bids-desktop-view { display: block; min-width: 0; }
+@media (max-width: 900px) {
+  .bids-desktop-view { display: none; }
+  .bids-mobile-cards { display: block; }
+  .table-footer { align-items: flex-start; }
+  .table-footer-left { width: 100%; justify-content: space-between; }
+  .pagination-wrapper { width: 100%; }
+  .pagination { justify-content: flex-start; }
 }
 @media (max-width: 768px) {
-  .app-table-filters input, .app-table-filters select {
-    width: 100%;
-    min-width: 0;
-  }
-  .bids-tbl { font-size: 11.5px; }
+  .app-table-filters input, .app-table-filters select { width: 100%; min-width: 0; }
+}
+@media (max-width: 420px) {
+  .bid-card-row { grid-template-columns: 76px minmax(0, 1fr); gap: 8px; }
+  .bid-card-top { flex-direction: column; }
+  .bid-card-deadline { max-width: 100%; justify-content: flex-start; text-align: left; }
+  .bid-card-deadline .deadline-text { text-align: left; }
 }

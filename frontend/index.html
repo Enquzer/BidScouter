@@ -157,30 +157,47 @@
         </div>        </div>
       </div>
 
-      <div class="table-scroll-wrapper">
-        <table class="bids-tbl" id="bids-table">
-          <thead>
-            <tr>
-              <th class="col-status" data-sort="application_status">Status</th>
-              <th class="col-title"  data-sort="title">Title / Ref</th>
-              <th class="col-co"     data-sort="company">Company</th>
-              <th class="col-cat">Category</th>
-              <th class="col-dl"     data-sort="deadline">Deadline</th>
-              <th class="col-fee"    data-sort="registration_fee">Doc Fee</th>
-              <th class="col-sec">Security</th>
-              <th class="col-amt"    data-sort="bid_security_amount">Sec. Amount</th>
-              <th class="col-loc"    data-sort="location">Apply At</th>
-              <th class="col-con">Contact</th>
-              <th class="col-link">Link</th>
-              <th class="col-act">Actions</th>
-            </tr>
-          </thead>
-          <tbody id="bids-tbody"></tbody>
-        </table>
-        <div id="table-empty" class="table-empty" style="display:none">
-          No garment bids match your filters. Try clicking <a href="#" onclick="crawlNow(); return false;" style="color:#2563eb;font-weight:700;text-decoration:underline;">Crawl Now</a>.
+      <div class="bids-desktop-view">
+        <div class="table-scroll-wrapper" role="region" aria-label="Bids table" tabindex="0">
+          <table class="bids-tbl" id="bids-table">
+            <colgroup>
+              <col class="cg-status" />
+              <col class="cg-title" />
+              <col class="cg-company" />
+              <col class="cg-category" />
+              <col class="cg-deadline" />
+              <col class="cg-fee" />
+              <col class="cg-security" />
+              <col class="cg-amount" />
+              <col class="cg-location" />
+              <col class="cg-contact" />
+              <col class="cg-link" />
+              <col class="cg-actions" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th class="col-status" data-sort="application_status">Status</th>
+                <th class="col-title"  data-sort="title">Title / Ref</th>
+                <th class="col-co"     data-sort="company">Company</th>
+                <th class="col-cat">Category</th>
+                <th class="col-dl"     data-sort="deadline">Deadline</th>
+                <th class="col-fee"    data-sort="registration_fee">Doc Fee</th>
+                <th class="col-sec">Security</th>
+                <th class="col-amt"    data-sort="bid_security_amount">Sec. Amount</th>
+                <th class="col-loc"    data-sort="location">Apply At</th>
+                <th class="col-con">Contact</th>
+                <th class="col-link">Link</th>
+                <th class="col-act">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="bids-tbody"></tbody>
+          </table>
+          <div id="table-empty" class="table-empty" style="display:none">
+            No garment bids match your filters. Try clicking <a href="#" onclick="crawlNow(); return false;" style="color:#2563eb;font-weight:700;text-decoration:underline;">Crawl Now</a>.
+          </div>
         </div>
       </div>
+      <div id="bids-cards" class="bids-mobile-cards" aria-label="Bids list"></div>
       <div class="table-footer">
         <div class="table-footer-left">
           <span id="table-count">0 bids</span>
@@ -436,7 +453,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
-  <script src="/static/js/app.js?v=2.5"></script>
+  <script src="/static/js/app.js?v=2.6"></script>
 </body>
 </html>
 
