@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════
-   BidScouter v2.1 — Fluid Responsive Design
+   BidScouter v2.1 - Fluid Responsive Design
    - Full browser window responsiveness (no overflow/oversizing)
    - Large, clear, high-contrast typography
    ═══════════════════════════════════════════════════ */
@@ -542,8 +542,8 @@ a:hover {
   box-sizing: border-box;
 }
 .bids-tbl th:hover { background: #e2e8f0; }
-.bids-tbl th.sort-asc::after  { content: ' ▲'; font-size: 10px; color: var(--primary); }
-.bids-tbl th.sort-desc::after { content: ' ▼'; font-size: 10px; color: var(--primary); }
+.bids-tbl th.sort-asc::after  { content: ' ^'; font-size: 10px; color: var(--primary); }
+.bids-tbl th.sort-desc::after { content: ' v'; font-size: 10px; color: var(--primary); }
 
 .bids-tbl td {
   padding: 10px 10px;

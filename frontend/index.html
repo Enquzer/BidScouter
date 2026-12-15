@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="/static/css/style.css?v=2.2"/>
 </head>
 <body>
-  <!-- â”€â”€ Sidebar â”€â”€ -->
+  <!-- -- Sidebar -- -->
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-logo">
       <img src="/static/favicon.svg?v=2.2" alt="BidScouter Logo" class="brand-logo-img"/>
@@ -43,7 +43,7 @@
     </div>
   </aside>
 
-  <!-- â”€â”€ Main â”€â”€ -->
+  <!-- -- Main -- -->
   <main class="main-content">
     <header class="topbar">
       <div class="topbar-left">
@@ -55,62 +55,62 @@
         <button class="btn-primary" id="btn-signin" onclick="showLoginModal()" style="font-size:12px;padding:6px 12px;">Sign in / Register</button>
         <span id="auth-user" hidden style="font-size:12px;color:#475569;"></span>
         <button class="btn-secondary" id="btn-signout" onclick="logoutUser()" hidden style="font-size:12px;padding:6px 12px;">Sign out</button>
-        <span id="public-mode-notice" hidden style="font-size:11px;color:#475569;background:#f1f5f9;padding:5px 8px;border-radius:6px;">Public demo — browse bids and export Excel; tracking requires an account</span>
+        <span id="public-mode-notice" hidden style="font-size:11px;color:#475569;background:#f1f5f9;padding:5px 8px;border-radius:6px;">Public demo - browse bids and export Excel; tracking requires an account</span>
         <div class="notification-pill" onclick="showPage('tracker')" title="CPO refunds pending">&#128176; <span id="cpo-count">0</span> CPO</div>
         <div class="notification-bell" onclick="showPage('table')" title="Unread bids">&#128276; <span id="bell-count">0</span></div>
       </div>
     </header>
 
-    <!-- â•â•â•â•â•â•â•â•â•â•â•â• DASHBOARD â•â•â•â•â•â•â•â•â•â•â•â• -->
+    <!-- ============ DASHBOARD ============ -->
     <section id="page-dashboard" class="page active">
       <div class="stat-cards">
         <div class="stat-card stat-total"  onclick="showPage('table')">
-          <div class="stat-number" id="stat-total">â€”</div><div class="stat-label">Total Bids</div>
+          <div class="stat-number" id="stat-total">-</div><div class="stat-label">Total Bids</div>
         </div>
         <div class="stat-card stat-active" onclick="showPage('table')">
-          <div class="stat-number" id="stat-active">â€”</div><div class="stat-label">Active Bids</div>
+          <div class="stat-number" id="stat-active">-</div><div class="stat-label">Active Bids</div>
         </div>
         <div class="stat-card stat-new"    onclick="showPage('table')">
-          <div class="stat-number" id="stat-new">â€”</div><div class="stat-label">New Today</div>
+          <div class="stat-number" id="stat-new">-</div><div class="stat-label">New Today</div>
         </div>
         <div class="stat-card stat-urgent" onclick="showPage('table')">
-          <div class="stat-number" id="stat-urgent">â€”</div><div class="stat-label">Closing â‰¤30h</div>
+          <div class="stat-number" id="stat-urgent">-</div><div class="stat-label">Closing <=30h</div>
         </div>
         <div class="stat-card stat-dead"   onclick="showPage('table')">
-          <div class="stat-number" id="stat-dead">â€”</div><div class="stat-label">Dead Links</div>
+          <div class="stat-number" id="stat-dead">-</div><div class="stat-label">Dead Links</div>
         </div>
         <div class="stat-card stat-cpo"    onclick="showPage('tracker')">
-          <div class="stat-number" id="stat-cpo">â€”</div><div class="stat-label">CPO to Collect</div>
+          <div class="stat-number" id="stat-cpo">-</div><div class="stat-label">CPO to Collect</div>
         </div>
       </div>
 
       <div class="dashboard-grid">
         <div class="card"><h3>Bids by Category</h3><div class="chart-wrapper"><canvas id="chart-category"></canvas></div></div>
         <div class="card"><h3>My Application Pipeline</h3><div class="chart-wrapper"><canvas id="chart-pipeline"></canvas></div></div>
-        <div class="card wide"><h3>Upcoming Deadlines â€” Next 14 Days</h3><div class="chart-wrapper"><canvas id="chart-timeline"></canvas></div></div>
+        <div class="card wide"><h3>Upcoming Deadlines - Next 14 Days</h3><div class="chart-wrapper"><canvas id="chart-timeline"></canvas></div></div>
       </div>
 
       <div class="two-col-grid">
         <div class="card">
-          <h3>🚨 Closing Within 30 Hours</h3>
+          <h3> Closing Within 30 Hours</h3>
           <div id="urgent-list" class="mini-list"></div>
         </div>
         <div class="card">
-          <h3>💰 CPO / Security Refunds Pending</h3>
+          <h3>CPO / Security Refunds Pending</h3>
           <div id="cpo-list" class="mini-list"></div>
         </div>
       </div>
 
       <div class="card">
-        <h3>🆕 Recently Found Bids</h3>
+        <h3> Recently Found Bids</h3>
         <div id="recent-list" class="mini-list"></div>
       </div>
     </section>
 
-    <!-- â•â•â•â•â•â•â•â•â•â•â•â• ALL BIDS TABLE â•â•â•â•â•â•â•â•â•â•â•â• -->
+    <!-- ============ ALL BIDS TABLE ============ -->
     <section id="page-table" class="page">
       <div class="filter-bar">
-        <input type="text" id="filter-search" placeholder="🔍 Searchâ€¦" oninput="debounce(loadTable,400)()"/>
+        <input type="text" id="filter-search" placeholder="Search..." oninput="debounce(loadTable,400)()"/>
         <select id="filter-category" onchange="loadTable()">
           <option value="">All Categories</option>
           <option>General Uniform</option><option>Medical Uniform</option>
@@ -127,9 +127,9 @@
           <option value="cpo_delivered">CPO Delivered</option>
           <option value="applied">Applied</option>
           <option value="sample_delivered">Sample Delivered</option>
-          <option value="secured">Secured âœ…</option>
-          <option value="failed">Failed âŒ</option>
-          <option value="cancelled">Cancelled 🚫</option>
+          <option value="secured">Secured</option>
+          <option value="failed">Failed</option>
+          <option value="cancelled">Cancelled </option>
         </select>
         <select id="filter-days" onchange="applyDeadlinePreset()">
           <option value="0">All Deadlines</option>
@@ -218,18 +218,18 @@
       </div>
     </section>
 
-    <!-- â•â•â•â•â•â•â•â•â•â•â•â• MY APPLICATIONS TRACKER â•â•â•â•â•â•â•â•â•â•â•â• -->
+    <!-- ============ MY APPLICATIONS TRACKER ============ -->
     <section id="page-tracker" class="page">
       <div class="tracker-header-box">
         <div class="tracker-header-info">
-          <h2>🗂 My Application Tracker</h2>
+          <h2> My Application Tracker</h2>
           <p class="tracker-sub">Track every garment bid from document purchase through CPO delivery, sampling, submission, and final award.</p>
         </div>
         <div class="tracker-view-controls">
           <div class="view-toggle-group">
-            <button class="toggle-btn active" id="btn-view-cards" onclick="setTrackerView('cards')">🗂 Cards (Kanban)</button>
-            <button class="toggle-btn" id="btn-view-table" onclick="setTrackerView('table')">📋 Status Table</button>
-            <button class="toggle-btn" id="btn-view-both" onclick="setTrackerView('both')">🔄 Cards & Table</button>
+            <button class="toggle-btn active" id="btn-view-cards" onclick="setTrackerView('cards')">Cards (Kanban)</button>
+            <button class="toggle-btn" id="btn-view-table" onclick="setTrackerView('table')">Docs Status Table</button>
+            <button class="toggle-btn" id="btn-view-both" onclick="setTrackerView('both')">Cards & Table</button>
           </div>
         </div>
       </div>
@@ -239,7 +239,7 @@
 
       <!-- CPO Refund Alert Banner -->
       <div class="cpo-alert" id="cpo-alert" style="display:none">
-        <strong>💰 Action Needed: CPO / Bid Security Refunds to Collect</strong>
+        <strong>CPO Action Needed: CPO / Bid Security Refunds to Collect</strong>
         <p style="font-size:13px;color:#854d0e;margin-bottom:12px;">The following bids were not awarded or cancelled. Please collect your bank guarantee / CPO deposit from the procuring institution:</p>
         <div id="cpo-alert-list"></div>
       </div>
@@ -254,9 +254,9 @@
       <!-- 2. Application Status Table (Table View) -->
       <div id="tracker-table-container">
         <div class="app-table-header">
-          <h3>📋 Application Status & Stage Timeline Table</h3>
+          <h3>Docs Application Status & Stage Timeline Table</h3>
           <div class="app-table-filters">
-            <input type="text" id="app-table-search" placeholder="🔍 Search applicationsâ€¦" oninput="renderAppTable()"/>
+            <input type="text" id="app-table-search" placeholder="Search applications..." oninput="renderAppTable()"/>
             <select id="app-table-filter-stage" onchange="renderAppTable()">
               <option value="">All Stages</option>
               <option value="active">Active (In Progress)</option>
@@ -264,12 +264,12 @@
               <option value="cpo_delivered">CPO Delivered</option>
               <option value="applied">Applied</option>
               <option value="sample_delivered">Sample Delivered</option>
-              <option value="secured">Secured âœ…</option>
-              <option value="failed">Failed âŒ</option>
-              <option value="cancelled">Cancelled 🚫</option>
-              <option value="cpo_pending">CPO Refund Pending 💰</option>
+              <option value="secured">Secured</option>
+              <option value="failed">Failed</option>
+              <option value="cancelled">Cancelled </option>
+              <option value="cpo_pending">CPO Refund Pending CPO</option>
             </select>
-            <button onclick="exportExcel()" class="btn-export" style="background:#107c41;color:#fff;border-color:#0e6b37;font-size:12px;padding:6px 12px" title="Export tracker to Excel">📊 Export Excel</button>
+            <button onclick="exportExcel()" class="btn-export" style="background:#107c41;color:#fff;border-color:#0e6b37;font-size:12px;padding:6px 12px" title="Export tracker to Excel">Export Excel</button>
           </div>
         </div>
         <div class="table-scroll-wrapper">
@@ -314,7 +314,7 @@
       </div>
     </section>
 
-    <!-- â•â•â•â•â•â•â•â•â•â•â•â• CHARTS â•â•â•â•â•â•â•â•â•â•â•â• -->
+    <!-- ============ CHARTS ============ -->
     <section id="page-charts" class="page">
       <div class="charts-grid">
         <div class="card"><h3>Category Breakdown</h3><div class="chart-wrapper"><canvas id="chart-cat-donut"></canvas></div></div>
@@ -326,7 +326,7 @@
       </div>
     </section>
 
-    <!-- â•â•â•â•â•â•â•â•â•â•â•â• SETTINGS â•â•â•â•â•â•â•â•â•â•â•â• -->
+    <!-- ============ SETTINGS ============ -->
     <section id="page-settings" class="page">
       <div class="settings-grid">
         <div class="card">
@@ -393,7 +393,7 @@
           <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
             <img src="/static/favicon.svg?v=2.2" alt="BidScouter Logo" style="width:56px;height:56px;border-radius:12px"/>
             <div style="flex:1">
-              <h3 style="color:#f8fafc;margin:0 0 4px 0;font-size:17px">BidScouter â€” Ethiopian Garment Tender Intelligence</h3>
+              <h3 style="color:#f8fafc;margin:0 0 4px 0;font-size:17px">BidScouter - Ethiopian Garment Tender Intelligence</h3>
               <p style="color:#94a3b8;font-size:13px;margin:0 0 6px 0">Automated procurement surveillance and application pipeline manager for garment factories.</p>
               <div style="display:flex;gap:16px;font-size:12px;color:#cbd5e1;flex-wrap:wrap">
                 <span>Powered by <strong>GarmentFlow 2026</strong></span>
@@ -407,7 +407,7 @@
     </section>
   </main>
 
-  <!-- â•â•â•â•â•â•â•â•â•â•â•â• BID DETAIL MODAL â•â•â•â•â•â•â•â•â•â•â•â• -->
+  <!-- ============ BID DETAIL MODAL ============ -->
   <div id="auth-modal" class="modal-overlay" onclick="closeAuthModal(event)">
     <div class="modal-box" style="max-width:400px">
       <h3 id="auth-modal-title">Sign in</h3>
@@ -428,24 +428,24 @@
 
   <div id="bid-modal" class="modal-overlay" onclick="closeModalOverlay(event)">
     <div class="modal-box" id="modal-box">
-      <button class="modal-close" onclick="closeModal()">âœ•</button>
+      <button class="modal-close" onclick="closeModal()">X</button>
       <div id="modal-content"></div>
     </div>
   </div>
 
-  <!-- â•â•â•â•â•â•â•â•â•â•â•â• STATUS UPDATE MODAL â•â•â•â•â•â•â•â•â•â•â•â• -->
+  <!-- ============ STATUS UPDATE MODAL ============ -->
   <div id="status-modal" class="modal-overlay" onclick="closeStatusModalOverlay(event)">
     <div class="modal-box small">
-      <button class="modal-close" onclick="closeStatusModal()">âœ•</button>
+      <button class="modal-close" onclick="closeStatusModal()">X</button>
       <h3 style="margin-bottom:14px">Update Application Status</h3>
       <div id="status-modal-content"></div>
     </div>
   </div>
 
-  <!-- â•â•â•â•â•â•â•â•â•â•â•â• REQUIRED DOCUMENTS MODAL â•â•â•â•â•â•â•â•â•â•â•â• -->
+  <!-- ============ REQUIRED DOCUMENTS MODAL ============ -->
   <div id="docs-modal" class="modal-overlay" onclick="closeDocsModalOverlay(event)">
     <div class="modal-box medium" id="docs-modal-box" style="max-width:780px">
-      <button class="modal-close" onclick="closeDocsModal()">âœ•</button>
+      <button class="modal-close" onclick="closeDocsModal()">X</button>
       <div id="docs-modal-content"></div>
     </div>
   </div>
@@ -454,7 +454,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
-  <script src="/static/js/app.js?v=2.7"></script>
+  <script src="/static/js/app.js?v=2.8"></script>
 </body>
 </html>
 

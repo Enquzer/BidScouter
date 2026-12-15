@@ -1,5 +1,5 @@
 /**
- * BidScouter v2 — Dashboard JavaScript
+ * BidScouter v2 - Dashboard JavaScript
  * Features: bid table, kanban tracker, charts with labels, link health, CPO reminders
  */
 
@@ -19,14 +19,14 @@ let _debounceTimer = null;
 
 // ── STATUS CONFIG ────────────────────────────────────────────────────────────
 const STATUS_CONFIG = {
-  not_applied:      { label: 'Not Applied',      icon: '○', color: '#94a3b8', desc: 'Haven\'t taken any action yet' },
-  doc_purchased:    { label: 'Doc Purchased',     icon: '📄', color: '#3b82f6', desc: 'Bid document purchased' },
-  cpo_delivered:    { label: 'CPO Delivered',     icon: '🏦', color: '#f59e0b', desc: 'CPO/security delivered to procurer' },
-  applied:          { label: 'Applied',           icon: '📬', color: '#34a853', desc: 'Bid formally submitted' },
-  sample_delivered: { label: 'Sample Delivered',  icon: '📦', color: '#0097a7', desc: 'Product sample delivered' },
-  secured:          { label: 'Secured ✅',        icon: '🏆', color: '#16a34a', desc: 'Bid won! Congratulations!' },
-  failed:           { label: 'Failed ❌',          icon: '✖', color: '#ea4335', desc: 'Bid lost. Collect CPO if applicable.' },
-  cancelled:        { label: 'Cancelled 🚫',      icon: '⊘', color: '#7c3aed', desc: 'Bid cancelled by procurer. Collect CPO.' },
+  not_applied:      { label: 'Not Applied',      icon: 'O', color: '#94a3b8', desc: 'Haven\'t taken any action yet' },
+  doc_purchased:    { label: 'Doc Purchased',     icon: 'Doc', color: '#3b82f6', desc: 'Bid document purchased' },
+  cpo_delivered:    { label: 'CPO Delivered',     icon: 'CPO', color: '#f59e0b', desc: 'CPO/security delivered to procurer' },
+  applied:          { label: 'Applied',           icon: 'Sent', color: '#34a853', desc: 'Bid formally submitted' },
+  sample_delivered: { label: 'Sample Delivered',  icon: 'Sample', color: '#0097a7', desc: 'Product sample delivered' },
+  secured:          { label: 'Secured',        icon: 'Won', color: '#16a34a', desc: 'Bid won! Congratulations!' },
+  failed:           { label: 'Failed',          icon: 'X', color: '#ea4335', desc: 'Bid lost. Collect CPO if applicable.' },
+  cancelled:        { label: 'Cancelled ',      icon: 'X', color: '#7c3aed', desc: 'Bid cancelled by procurer. Collect CPO.' },
 };
 
 // ── INIT ─────────────────────────────────────────────────────────────────────
@@ -188,9 +188,9 @@ function renderMiniList(elId, bids, showDeadline) {
     <div class="mini-row" onclick="openBidDetail('${b.id}')">
       <span class="dot ${b.is_new ? 'dot-new' : 'dot-read'}"></span>
       <span class="mr-title">${esc(b.title)}</span>
-      <span class="mr-co">${esc(b.company || '—')}</span>
+      <span class="mr-co">${esc(b.company || '-')}</span>
       ${b.category ? `<span class="mini-tag" style="background:#e8f0fe;color:#1a73e8">${esc(b.category)}</span>` : ''}
-      ${showDeadline ? `<span class="mr-dl">⏰ ${fmtDeadlineShort(b.deadline)}</span>` : ''}
+      ${showDeadline ? `<span class="mr-dl"> ${fmtDeadlineShort(b.deadline)}</span>` : ''}
     </div>
   `).join('');
 }
@@ -202,15 +202,15 @@ async function loadCPOPending() {
     const alertEl = document.getElementById('cpo-alert');
     const alertList = document.getElementById('cpo-alert-list');
     if (!bids.length) {
-      el.innerHTML = '<p class="empty-msg">No CPO refunds pending 👍</p>';
+      el.innerHTML = '<p class="empty-msg">No CPO refunds pending </p>';
       if (alertEl) alertEl.style.display = 'none';
       return;
     }
     const rows = bids.map(b => `
       <div class="mini-row" onclick="openStatusModal('${b.id}')">
-        <span>💰</span>
+        <span>CPO</span>
         <span class="mr-title">${esc(b.title)}</span>
-        <span class="mr-co">${esc(b.company || '—')}</span>
+        <span class="mr-co">${esc(b.company || '-')}</span>
         <span class="mini-tag" style="background:#fce4ec;color:#880e4f">${esc(b.bid_security_type)} ${b.bid_security_amount ? fmtMoney(b.bid_security_amount) : ''}</span>
         <span class="mini-tag app-badge app-${b.application_status}">${STATUS_CONFIG[b.application_status]?.icon} ${STATUS_CONFIG[b.application_status]?.label || b.application_status}</span>
       </div>
@@ -221,8 +221,8 @@ async function loadCPOPending() {
       alertList.innerHTML = bids.map(b => `
         <div class="cpo-row">
           <strong>${esc(b.title.substring(0,60))}</strong>
-          <span>— ${esc(b.bid_security_type)} ${b.bid_security_amount ? fmtMoney(b.bid_security_amount) : ''}</span>
-          <button class="act-btn" onclick="markCPOCollected('${b.id}')">✓ Collected</button>
+          <span>- ${esc(b.bid_security_type)} ${b.bid_security_amount ? fmtMoney(b.bid_security_amount) : ''}</span>
+          <button class="act-btn" onclick="markCPOCollected('${b.id}')">Collected</button>
         </div>
       `).join('');
     }
@@ -417,37 +417,37 @@ function renderTable() {
         <div class="title-cell">
           <span class="dot ${b.is_new ? 'dot-new' : 'dot-read'}" title="${b.is_new ? 'New' : 'Read'}"></span>
           <div class="title-cell-body">
-            <span class="cell-wrap" title="${esc(b.title || '')}">${esc(b.title || '—')}</span>
+            <span class="cell-wrap" title="${esc(b.title || '')}">${esc(b.title || '-')}</span>
             ${b.bid_number ? `<span class="ref-line" title="Ref: ${esc(b.bid_number)}">Ref: ${esc(b.bid_number)}</span>` : ''}
-            ${publicMode ? '' : `<button type="button" class="doc-pill-btn ${(b.prepared_docs_count && b.prepared_docs_count >= (b.required_docs_count || 11)) ? 'all-ready' : (b.prepared_docs_count > 0 ? 'partial-ready' : '')}" onclick="openDocsModal('${b.id}')" title="Document checklist">📋 ${b.prepared_docs_count || 0}/${b.required_docs_count || 11} docs</button>`}
+            ${publicMode ? '' : `<button type="button" class="doc-pill-btn ${(b.prepared_docs_count && b.prepared_docs_count >= (b.required_docs_count || 11)) ? 'all-ready' : (b.prepared_docs_count > 0 ? 'partial-ready' : '')}" onclick="openDocsModal('${b.id}')" title="Document checklist">Docs ${b.prepared_docs_count || 0}/${b.required_docs_count || 11} docs</button>`}
           </div>
         </div>
       </td>
-      <td class="cell-company"><span class="cell-clip company-name" title="${esc(b.company || '')}">${esc(b.company || '—')}</span></td>
-      <td class="cell-category"><span class="cat-pill" title="${esc(b.category || '')}"><span class="cat-pill-text">${esc(b.category || '—')}</span></span></td>
+      <td class="cell-company"><span class="cell-clip company-name" title="${esc(b.company || '')}">${esc(b.company || '-')}</span></td>
+      <td class="cell-category"><span class="cat-pill" title="${esc(b.category || '')}"><span class="cat-pill-text">${esc(b.category || '-')}</span></span></td>
       <td class="cell-deadline">
         <div class="deadline-wrap ${dlClass}">
-          <span class="deadline-indicator ${urgent ? 'is-urgent' : (expired ? 'is-expired' : 'is-ok')}" aria-hidden="true">${urgent ? '!' : (expired ? '•' : '')}</span>
+          <span class="deadline-indicator ${urgent ? 'is-urgent' : (expired ? 'is-expired' : 'is-ok')}" aria-hidden="true">${urgent ? '!' : (expired ? '-' : '')}</span>
           <span class="deadline-text">${fmtDeadline(b.deadline)}</span>
         </div>
       </td>
-      <td class="cell-fee">${(b.registration_fee != null && b.registration_fee !== '') ? `<span class="money-text">${fmtMoney(b.registration_fee, b.registration_fee_currency)}</span>` : '<span class="muted-dash">—</span>'}</td>
-      <td class="cell-security">${b.bid_security_type ? `<span class="sec-badge ${secClass(b.bid_security_type)}" title="${esc(b.bid_security_type)}">${esc(b.bid_security_type)}</span>` : '<span class="muted-dash">—</span>'}</td>
-      <td class="cell-amount">${(b.bid_security_amount != null && b.bid_security_amount !== '') ? `<span class="money-text money-strong">${fmtMoney(b.bid_security_amount, b.bid_security_currency)}</span>` : '<span class="muted-dash">—</span>'}</td>
-      <td class="cell-location"><span class="cell-clip location-text" title="${esc(b.location || '')}">${esc(b.location || '—')}</span></td>
+      <td class="cell-fee">${(b.registration_fee != null && b.registration_fee !== '') ? `<span class="money-text">${fmtMoney(b.registration_fee, b.registration_fee_currency)}</span>` : '<span class="muted-dash">-</span>'}</td>
+      <td class="cell-security">${b.bid_security_type ? `<span class="sec-badge ${secClass(b.bid_security_type)}" title="${esc(b.bid_security_type)}">${esc(b.bid_security_type)}</span>` : '<span class="muted-dash">-</span>'}</td>
+      <td class="cell-amount">${(b.bid_security_amount != null && b.bid_security_amount !== '') ? `<span class="money-text money-strong">${fmtMoney(b.bid_security_amount, b.bid_security_currency)}</span>` : '<span class="muted-dash">-</span>'}</td>
+      <td class="cell-location"><span class="cell-clip location-text" title="${esc(b.location || '')}">${esc(b.location || '-')}</span></td>
       <td class="cell-contact">
         <div class="contact-stack">
           ${b.contact_phone ? `<div class="contact-line"><span class="contact-k">Tel</span><a class="contact-v" href="tel:${esc(String(b.contact_phone).replace(/[^+\d]/g,''))}" title="${esc(b.contact_phone)}">${esc(b.contact_phone)}</a></div>` : ''}
           ${b.contact_email ? `<div class="contact-line"><span class="contact-k">Email</span><a class="contact-v contact-email" href="mailto:${esc(b.contact_email)}" title="${esc(b.contact_email)}">${esc(b.contact_email)}</a></div>` : ''}
-          ${!b.contact_phone && !b.contact_email ? '<span class="muted-dash">—</span>' : ''}
+          ${!b.contact_phone && !b.contact_email ? '<span class="muted-dash">-</span>' : ''}
         </div>
       </td>
       <td class="cell-link">${linkHtml}</td>
       <td class="cell-actions">
         <div class="actions-wrap">
-          ${publicMode ? '' : `<button type="button" class="act-btn" onclick="openDocsModal('${b.id}')" title="Document checklist" aria-label="Document checklist">📋</button>`}
-          <button type="button" class="act-btn" onclick="openBidDetail('${b.id}')" title="View details" aria-label="View details">👁</button>
-          ${publicMode ? '' : `<button type="button" class="act-btn del" onclick="deleteBid('${b.id}',this)" title="Delete" aria-label="Delete">🗑</button>`}
+          ${publicMode ? '' : `<button type="button" class="act-btn" onclick="openDocsModal('${b.id}')" title="Document checklist" aria-label="Document checklist">Docs</button>`}
+          <button type="button" class="act-btn" onclick="openBidDetail('${b.id}')" title="View details" aria-label="View details">View</button>
+          ${publicMode ? '' : `<button type="button" class="act-btn del" onclick="deleteBid('${b.id}',this)" title="Delete" aria-label="Delete">Del</button>`}
         </div>
       </td>
     </tr>`;
@@ -467,12 +467,12 @@ function renderTable() {
 }
 
 function linkBadge(b) {
-  if (!b.source_url) return '<span class="muted-dash">—</span>';
+  if (!b.source_url) return '<span class="muted-dash">-</span>';
   const labels = { valid: 'Valid', dead: 'Dead', redirect: 'Redirect', timeout: 'Timeout', unknown: 'Unchecked' };
   const status = b.link_status || 'unknown';
   const cls = `link-${status}`;
   const label = labels[status] || 'Unchecked';
-  const open = (status === 'dead') ? '' : `<a href="${esc(b.source_url)}" target="_blank" rel="noopener" class="act-btn link-open-btn" title="Open source link" aria-label="Open source link">↗</a>`;
+  const open = (status === 'dead') ? '' : `<a href="${esc(b.source_url)}" target="_blank" rel="noopener" class="act-btn link-open-btn" title="Open source link" aria-label="Open source link">Open</a>`;
   return `<div class="link-cell"><span class="link-pill ${cls}"><span class="link-dot" aria-hidden="true"></span><span class="link-pill-text">${label}</span></span>${open}</div>`;
 }
 
@@ -502,37 +502,37 @@ function renderBidCards(items) {
           <div class="bid-card-title-wrap">
             <div class="bid-card-title-row">
               <span class="dot ${b.is_new ? 'dot-new' : 'dot-read'}" title="${b.is_new ? 'New' : 'Read'}"></span>
-              <h3 class="bid-card-title">${esc(b.title || '—')}</h3>
+              <h3 class="bid-card-title">${esc(b.title || '-')}</h3>
             </div>
             ${b.bid_number ? `<div class="bid-card-ref">Ref: ${esc(b.bid_number)}</div>` : ''}
           </div>
           <div class="deadline-wrap ${dlClass} bid-card-deadline">
-            <span class="deadline-indicator ${urgent ? 'is-urgent' : (expired ? 'is-expired' : 'is-ok')}" aria-hidden="true">${urgent ? '!' : (expired ? '•' : '')}</span>
+            <span class="deadline-indicator ${urgent ? 'is-urgent' : (expired ? 'is-expired' : 'is-ok')}" aria-hidden="true">${urgent ? '!' : (expired ? '-' : '')}</span>
             <span class="deadline-text">${fmtDeadline(b.deadline)}</span>
           </div>
         </div>
         <div class="bid-card-grid">
           ${statusHtml}
-          <div class="bid-card-row"><span class="bid-card-label">Category</span><div class="bid-card-value"><span class="cat-pill"><span class="cat-pill-text">${esc(b.category || '—')}</span></span></div></div>
-          <div class="bid-card-row"><span class="bid-card-label">Company</span><div class="bid-card-value"><span class="company-name">${esc(b.company || '—')}</span></div></div>
-          <div class="bid-card-row"><span class="bid-card-label">Location</span><div class="bid-card-value">${esc(b.location || '—')}</div></div>
-          <div class="bid-card-row"><span class="bid-card-label">Doc fee</span><div class="bid-card-value">${(b.registration_fee != null && b.registration_fee !== '') ? `<span class="money-text">${fmtMoney(b.registration_fee, b.registration_fee_currency)}</span>` : '<span class="muted-dash">—</span>'}</div></div>
-          <div class="bid-card-row"><span class="bid-card-label">Security</span><div class="bid-card-value">${b.bid_security_type ? `<span class="sec-badge ${secClass(b.bid_security_type)}">${esc(b.bid_security_type)}</span>` : '<span class="muted-dash">—</span>'}${b.bid_security_amount ? ` <span class="money-text money-strong">${fmtMoney(b.bid_security_amount, b.bid_security_currency)}</span>` : ''}</div></div>
+          <div class="bid-card-row"><span class="bid-card-label">Category</span><div class="bid-card-value"><span class="cat-pill"><span class="cat-pill-text">${esc(b.category || '-')}</span></span></div></div>
+          <div class="bid-card-row"><span class="bid-card-label">Company</span><div class="bid-card-value"><span class="company-name">${esc(b.company || '-')}</span></div></div>
+          <div class="bid-card-row"><span class="bid-card-label">Location</span><div class="bid-card-value">${esc(b.location || '-')}</div></div>
+          <div class="bid-card-row"><span class="bid-card-label">Doc fee</span><div class="bid-card-value">${(b.registration_fee != null && b.registration_fee !== '') ? `<span class="money-text">${fmtMoney(b.registration_fee, b.registration_fee_currency)}</span>` : '<span class="muted-dash">-</span>'}</div></div>
+          <div class="bid-card-row"><span class="bid-card-label">Security</span><div class="bid-card-value">${b.bid_security_type ? `<span class="sec-badge ${secClass(b.bid_security_type)}">${esc(b.bid_security_type)}</span>` : '<span class="muted-dash">-</span>'}${b.bid_security_amount ? ` <span class="money-text money-strong">${fmtMoney(b.bid_security_amount, b.bid_security_currency)}</span>` : ''}</div></div>
           <div class="bid-card-row"><span class="bid-card-label">Contact</span><div class="bid-card-value"><div class="contact-stack">
             ${b.contact_phone ? `<div class="contact-line"><span class="contact-k">Tel</span><a class="contact-v" href="tel:${esc(String(b.contact_phone).replace(/[^+\d]/g,''))}">${esc(b.contact_phone)}</a></div>` : ''}
             ${b.contact_email ? `<div class="contact-line"><span class="contact-k">Email</span><a class="contact-v contact-email" href="mailto:${esc(b.contact_email)}">${esc(b.contact_email)}</a></div>` : ''}
-            ${!b.contact_phone && !b.contact_email ? '<span class="muted-dash">—</span>' : ''}
+            ${!b.contact_phone && !b.contact_email ? '<span class="muted-dash">-</span>' : ''}
           </div></div></div>
         </div>
         <div class="bid-card-footer">
           <div class="bid-card-meta">
-            ${!publicMode ? `<span class="doc-pill-static ${(b.prepared_docs_count && b.prepared_docs_count >= (b.required_docs_count || 11)) ? 'all-ready' : (b.prepared_docs_count > 0 ? 'partial-ready' : '')}">📋 ${b.prepared_docs_count || 0}/${b.required_docs_count || 11} docs</span>` : ''}
+            ${!publicMode ? `<span class="doc-pill-static ${(b.prepared_docs_count && b.prepared_docs_count >= (b.required_docs_count || 11)) ? 'all-ready' : (b.prepared_docs_count > 0 ? 'partial-ready' : '')}">Docs ${b.prepared_docs_count || 0}/${b.required_docs_count || 11} docs</span>` : ''}
             ${linkBadge(b)}
           </div>
           <div class="actions-wrap bid-card-actions">
-            ${publicMode ? '' : `<button type="button" class="act-btn" onclick="openDocsModal('${b.id}')" title="Document checklist">📋</button>`}
-            <button type="button" class="act-btn" onclick="openBidDetail('${b.id}')" title="View details">👁 View</button>
-            ${publicMode ? '' : `<button type="button" class="act-btn del" onclick="deleteBid('${b.id}',this)" title="Delete">🗑</button>`}
+            ${publicMode ? '' : `<button type="button" class="act-btn" onclick="openDocsModal('${b.id}')" title="Document checklist">Docs</button>`}
+            <button type="button" class="act-btn" onclick="openBidDetail('${b.id}')" title="View details">View</button>
+            ${publicMode ? '' : `<button type="button" class="act-btn del" onclick="deleteBid('${b.id}',this)" title="Delete">Del</button>`}
           </div>
         </div>
       </article>`;
@@ -557,7 +557,7 @@ function renderPaginationControls({ containerId, counterId, totalItems, currentP
     } else {
       const start = currentPage * effectiveSize + 1;
       const end = Math.min((currentPage + 1) * effectiveSize, totalItems);
-      counter.innerHTML = `Showing <strong>${start}–${end}</strong> of <strong>${totalItems}</strong> ${unitName} (Page ${currentPage + 1} of ${totalPages})`;
+      counter.innerHTML = `Showing <strong>${start}-${end}</strong> of <strong>${totalItems}</strong> ${unitName} (Page ${currentPage + 1} of ${totalPages})`;
     }
   }
 
@@ -572,8 +572,8 @@ function renderPaginationControls({ containerId, counterId, totalItems, currentP
   const nextDisabled = currentPage >= totalPages - 1 ? 'disabled' : '';
 
   // First & Prev buttons
-  html += `<button class="pg-btn pg-nav ${prevDisabled}" onclick="${onPageChange}(0)" ${prevDisabled} title="First Page">« First</button>`;
-  html += `<button class="pg-btn pg-nav ${prevDisabled}" onclick="${onPageChange}(${currentPage - 1})" ${prevDisabled} title="Previous Page">‹ Prev</button>`;
+  html += `<button class="pg-btn pg-nav ${prevDisabled}" onclick="${onPageChange}(0)" ${prevDisabled} title="First Page"><< First</button>`;
+  html += `<button class="pg-btn pg-nav ${prevDisabled}" onclick="${onPageChange}(${currentPage - 1})" ${prevDisabled} title="Previous Page">< Prev</button>`;
 
   // Dynamic window of page numbers
   let startP = Math.max(0, currentPage - 2);
@@ -581,7 +581,7 @@ function renderPaginationControls({ containerId, counterId, totalItems, currentP
 
   if (startP > 0) {
     html += `<button class="pg-btn" onclick="${onPageChange}(0)">1</button>`;
-    if (startP > 1) html += `<span class="pg-ellipsis">…</span>`;
+    if (startP > 1) html += `<span class="pg-ellipsis">...</span>`;
   }
 
   for (let i = startP; i <= endP; i++) {
@@ -589,13 +589,13 @@ function renderPaginationControls({ containerId, counterId, totalItems, currentP
   }
 
   if (endP < totalPages - 1) {
-    if (endP < totalPages - 2) html += `<span class="pg-ellipsis">…</span>`;
+    if (endP < totalPages - 2) html += `<span class="pg-ellipsis">...</span>`;
     html += `<button class="pg-btn" onclick="${onPageChange}(${totalPages - 1})">${totalPages}</button>`;
   }
 
   // Next & Last buttons
-  html += `<button class="pg-btn pg-nav ${nextDisabled}" onclick="${onPageChange}(${currentPage + 1})" ${nextDisabled} title="Next Page">Next ›</button>`;
-  html += `<button class="pg-btn pg-nav ${nextDisabled}" onclick="${onPageChange}(${totalPages - 1})" ${nextDisabled} title="Last Page">Last »</button>`;
+  html += `<button class="pg-btn pg-nav ${nextDisabled}" onclick="${onPageChange}(${currentPage + 1})" ${nextDisabled} title="Next Page">Next ></button>`;
+  html += `<button class="pg-btn pg-nav ${nextDisabled}" onclick="${onPageChange}(${totalPages - 1})" ${nextDisabled} title="Last Page">Last >></button>`;
 
   container.innerHTML = html;
 }
@@ -663,23 +663,23 @@ function renderTrackerKPIs(bids) {
 
   kpiBar.innerHTML = `
     <div class="tracker-chip" onclick="filterAppTableStage('')">
-      <span style="font-size:20px">🗂</span>
+      <span style="font-size:20px"></span>
       <div><div class="chip-num">${total}</div><div class="chip-label">Total Applications</div></div>
     </div>
     <div class="tracker-chip" onclick="filterAppTableStage('active')">
-      <span style="font-size:20px">⏳</span>
+      <span style="font-size:20px"></span>
       <div><div class="chip-num" style="color:#1d4ed8">${inProgress}</div><div class="chip-label">In Progress</div></div>
     </div>
     <div class="tracker-chip" onclick="filterAppTableStage('secured')">
-      <span style="font-size:20px">🏆</span>
+      <span style="font-size:20px">Won</span>
       <div><div class="chip-num" style="color:#15803d">${secured}</div><div class="chip-label">Secured / Won</div></div>
     </div>
     <div class="tracker-chip" onclick="filterAppTableStage('failed')">
-      <span style="font-size:20px">✖</span>
+      <span style="font-size:20px">X</span>
       <div><div class="chip-num" style="color:#b91c1c">${failed + cancelled}</div><div class="chip-label">Failed / Cancelled</div></div>
     </div>
     <div class="tracker-chip" onclick="filterAppTableStage('cpo_pending')" style="background:#fffbeb;border-color:#fde047">
-      <span style="font-size:20px">💰</span>
+      <span style="font-size:20px">CPO</span>
       <div><div class="chip-num" style="color:#b45309">${cpoPending}</div><div class="chip-label" style="color:#92400e">CPO to Collect</div></div>
     </div>
   `;
@@ -717,15 +717,15 @@ function renderKanbanBoard(bids) {
         return `
         <div class="kanban-card" onclick="openStatusModal('${b.id}')">
           <div class="kc-title">${esc(b.title)}</div>
-          <div class="kc-co">${esc(b.company || '—')}</div>
+          <div class="kc-co">${esc(b.company || '-')}</div>
           ${b.category ? `<span class="mini-tag" style="background:#e8f0fe;color:#1a73e8">${esc(b.category)}</span>` : ''}
-          ${isCpoPending ? `<span class="mini-tag" style="background:#fee2e2;color:#dc2626;margin-left:4px">💰 Collect CPO</span>` : ''}
+          ${isCpoPending ? `<span class="mini-tag" style="background:#fee2e2;color:#dc2626;margin-left:4px">CPO Collect CPO</span>` : ''}
           <div class="kc-meta-row">
-            <span class="kc-dl">${b.deadline ? `⏰ ${fmtDeadlineShort(b.deadline)}` : 'No deadline'}</span>
-            <span class="kc-amt">${b.bid_security_amount ? fmtMoney(b.bid_security_amount, b.bid_security_currency) : '—'}</span>
+            <span class="kc-dl">${b.deadline ? ` ${fmtDeadlineShort(b.deadline)}` : 'No deadline'}</span>
+            <span class="kc-amt">${b.bid_security_amount ? fmtMoney(b.bid_security_amount, b.bid_security_currency) : '-'}</span>
           </div>
           ${b.application_notes ? `<div class="kc-notes">"${esc(b.application_notes)}"</div>` : ''}
-          <button class="kc-act-btn" onclick="event.stopPropagation();openStatusModal('${b.id}')">✏️ Change Stage</button>
+          <button class="kc-act-btn" onclick="event.stopPropagation();openStatusModal('${b.id}')">Edit Change Stage</button>
         </div>`;
       }).join('');
 
@@ -750,11 +750,11 @@ function getPipelineProgress(status) {
     case 'sample_delivered':
       return { step: '4/5 Sample Delivered', pct: 85, color: '#00838f' };
     case 'secured':
-      return { step: '5/5 Won / Secured 🏆', pct: 100, color: '#16a34a' };
+      return { step: '5/5 Won / Secured Won', pct: 100, color: '#16a34a' };
     case 'failed':
-      return { step: '5/5 Concluded (Lost) ❌', pct: 100, color: '#dc2626' };
+      return { step: '5/5 Concluded (Lost) X', pct: 100, color: '#dc2626' };
     case 'cancelled':
-      return { step: '5/5 Tender Cancelled 🚫', pct: 100, color: '#7c3aed' };
+      return { step: '5/5 Tender Cancelled ', pct: 100, color: '#7c3aed' };
     default:
       return { step: '0/5 Not Started', pct: 5, color: '#94a3b8' };
   }
@@ -829,14 +829,14 @@ function renderAppTable() {
     const isCpoPending = ['failed', 'cancelled'].includes(b.application_status) && !b.cpo_refund_collected && b.bid_security_type?.toLowerCase().includes('cpo');
     const isCpoCollected = ['failed', 'cancelled'].includes(b.application_status) && b.cpo_refund_collected && b.bid_security_type?.toLowerCase().includes('cpo');
 
-    let cpoRecoveryHtml = '—';
+    let cpoRecoveryHtml = '-';
     if (isCpoPending) {
       cpoRecoveryHtml = `
-        <span class="sec-badge" style="background:#fee2e2;color:#b91c1c;display:block;margin-bottom:4px;font-weight:700">⚠️ Collect CPO</span>
-        <button class="act-btn" onclick="markCPOCollected('${b.id}')" title="Mark as collected">✓ Collected</button>
+        <span class="sec-badge" style="background:#fee2e2;color:#b91c1c;display:block;margin-bottom:4px;font-weight:700">! Collect CPO</span>
+        <button class="act-btn" onclick="markCPOCollected('${b.id}')" title="Mark as collected">Collected</button>
       `;
     } else if (isCpoCollected) {
-      cpoRecoveryHtml = `<span class="sec-badge" style="background:#dcfce7;color:#15803d;font-weight:700">✓ CPO Collected</span>`;
+      cpoRecoveryHtml = `<span class="sec-badge" style="background:#dcfce7;color:#15803d;font-weight:700">CPO Collected</span>`;
     }
 
     return `
@@ -850,10 +850,10 @@ function renderAppTable() {
           <span class="cell-wrap" style="color:var(--text);font-weight:600">${esc(b.title)}</span>
           ${b.bid_number ? `<span style="font-size:11px;color:#64748b;font-weight:600;display:block;margin-top:2px">Ref: ${esc(b.bid_number)}</span>` : ''}
           <button class="doc-pill-btn ${(b.prepared_docs_count && b.prepared_docs_count >= (b.required_docs_count || 11)) ? 'all-ready' : (b.prepared_docs_count > 0 ? 'partial-ready' : '')}" onclick="openDocsModal('${b.id}')" title="View and check off required documents">
-            📋 ${b.prepared_docs_count || 0}/${b.required_docs_count || 11} Docs Ready
+            Docs ${b.prepared_docs_count || 0}/${b.required_docs_count || 11} Docs Ready
           </button>
         </td>
-        <td><span class="cell-clip" title="${esc(b.company)}">${esc(b.company || '—')}</span></td>
+        <td><span class="cell-clip" title="${esc(b.company)}">${esc(b.company || '-')}</span></td>
         <td><span class="mini-tag" style="background:#e8f0fe;color:#1a73e8;font-size:11px">${esc(b.category)}</span></td>
         <td>
           <div class="pipeline-progress-bar">
@@ -867,7 +867,7 @@ function renderAppTable() {
           <strong>${fmtDeadline(b.deadline)}</strong>
         </td>
         <td>
-          <strong style="color:#0f172a">${b.bid_security_amount ? fmtMoney(b.bid_security_amount, b.bid_security_currency) : '—'}</strong>
+          <strong style="color:#0f172a">${b.bid_security_amount ? fmtMoney(b.bid_security_amount, b.bid_security_currency) : '-'}</strong>
           ${b.bid_security_type ? `<br><small style="color:#64748b;font-weight:600">${esc(b.bid_security_type)}</small>` : ''}
         </td>
         <td>${cpoRecoveryHtml}</td>
@@ -878,9 +878,9 @@ function renderAppTable() {
         </td>
         <td>
           <div style="display:flex;gap:4px">
-            <button class="act-btn" onclick="openDocsModal('${b.id}')" title="Document Checklist">📋 Docs</button>
-            <button class="act-btn" onclick="openStatusModal('${b.id}')" title="Update Status">📝 Stage</button>
-            <button class="act-btn" onclick="openBidDetail('${b.id}')" title="View Full Details">👁</button>
+            <button class="act-btn" onclick="openDocsModal('${b.id}')" title="Document Checklist">Docs</button>
+            <button class="act-btn" onclick="openStatusModal('${b.id}')" title="Update Status">Stage</button>
+            <button class="act-btn" onclick="openBidDetail('${b.id}')" title="View Full Details">View</button>
           </div>
         </td>
       </tr>
@@ -930,7 +930,7 @@ async function openStatusModal(bidId) {
     <div class="status-pipeline">${pipeline}</div>
     <div class="modal-notes">
       <label>Notes</label>
-      <textarea id="status-notes" rows="3" placeholder="Add notes about this bid…">${esc(bid.application_notes || '')}</textarea>
+      <textarea id="status-notes" rows="3" placeholder="Add notes about this bid...">${esc(bid.application_notes || '')}</textarea>
     </div>
     ${showCpoCollect ? `
     <div class="modal-collect-row">
@@ -938,7 +938,7 @@ async function openStatusModal(bidId) {
       <label for="cpo-collected">CPO / Bid Security refund collected</label>
     </div>` : ''}
     <div style="display:flex;gap:8px;margin-top:14px">
-      <button class="btn-primary" onclick="saveStatus()">💾 Save</button>
+      <button class="btn-primary" onclick="saveStatus()">Save</button>
       <button class="btn-secondary" onclick="closeStatusModal()">Cancel</button>
     </div>
   `;
@@ -993,53 +993,53 @@ async function openBidDetail(id) {
         ${publicMode ? '' : `<span class="app-badge app-${b.application_status}">${sc.icon} ${sc.label}</span>`}
         ${b.category ? `<span class="mini-tag" style="background:#e8f0fe;color:#1a73e8">${esc(b.category)}</span>` : ''}
         <span class="link-${b.link_status || 'unknown'}" style="font-size:12px">
-          ${b.link_status === 'valid' ? '🟢' : b.link_status === 'dead' ? '🔴 DEAD LINK' : '⚪'} ${b.link_status || 'unchecked'}
+          ${b.link_status === 'valid' ? 'OK' : b.link_status === 'dead' ? 'X DEAD LINK' : 'O'} ${b.link_status || 'unchecked'}
         </span>
       </div>
       <div class="modal-grid">
-        <div><div class="mf-label">Company / Org</div><div class="mf-value">${esc(b.company || '—')}</div></div>
-        <div><div class="mf-label">Bid / Tender No.</div><div class="mf-value">${esc(b.bid_number || '—')}</div></div>
+        <div><div class="mf-label">Company / Org</div><div class="mf-value">${esc(b.company || '-')}</div></div>
+        <div><div class="mf-label">Bid / Tender No.</div><div class="mf-value">${esc(b.bid_number || '-')}</div></div>
         <div><div class="mf-label">Deadline</div>
              <div class="mf-value ${deadlineClass(b.deadline)}" style="font-size:15px;font-weight:700">${fmtDeadline(b.deadline)}</div></div>
-        <div><div class="mf-label">Posted Date</div><div class="mf-value">${b.posted_date ? fmtDate(b.posted_date) : '—'}</div></div>
-        <div><div class="mf-label">Where to Apply / Buy Doc</div><div class="mf-value">${esc(b.location || '—')}</div></div>
+        <div><div class="mf-label">Posted Date</div><div class="mf-value">${b.posted_date ? fmtDate(b.posted_date) : '-'}</div></div>
+        <div><div class="mf-label">Where to Apply / Buy Doc</div><div class="mf-value">${esc(b.location || '-')}</div></div>
         <div><div class="mf-label">Registration / Doc Fee</div>
-             <div class="mf-value">${b.registration_fee ? fmtMoney(b.registration_fee, b.registration_fee_currency) : '—'}</div></div>
+             <div class="mf-value">${b.registration_fee ? fmtMoney(b.registration_fee, b.registration_fee_currency) : '-'}</div></div>
         <div><div class="mf-label">Bid Security Type</div>
-             <div class="mf-value">${b.bid_security_type ? `<span class="sec-badge ${secClass(b.bid_security_type)}">${esc(b.bid_security_type)}</span>` : '—'}</div></div>
+             <div class="mf-value">${b.bid_security_type ? `<span class="sec-badge ${secClass(b.bid_security_type)}">${esc(b.bid_security_type)}</span>` : '-'}</div></div>
         <div><div class="mf-label">Bid Security Amount</div>
-             <div class="mf-value" style="font-size:16px;font-weight:700;color:#ea4335">${b.bid_security_amount ? fmtMoney(b.bid_security_amount, b.bid_security_currency) : '—'}</div></div>
-        <div><div class="mf-label">Contact Name</div><div class="mf-value">${esc(b.contact_name || '—')}</div></div>
+             <div class="mf-value" style="font-size:16px;font-weight:700;color:#ea4335">${b.bid_security_amount ? fmtMoney(b.bid_security_amount, b.bid_security_currency) : '-'}</div></div>
+        <div><div class="mf-label">Contact Name</div><div class="mf-value">${esc(b.contact_name || '-')}</div></div>
         <div><div class="mf-label">Contact Phone</div>
-             <div class="mf-value">${b.contact_phone ? `<a href="tel:${esc(b.contact_phone)}">${esc(b.contact_phone)}</a>` : '—'}</div></div>
+             <div class="mf-value">${b.contact_phone ? `<a href="tel:${esc(b.contact_phone)}">${esc(b.contact_phone)}</a>` : '-'}</div></div>
         <div style="grid-column:span 2">
           <div class="mf-label">Contact Email</div>
-          <div class="mf-value">${b.contact_email ? `<a href="mailto:${esc(b.contact_email)}">${esc(b.contact_email)}</a>` : '—'}</div>
+          <div class="mf-value">${b.contact_email ? `<a href="mailto:${esc(b.contact_email)}">${esc(b.contact_email)}</a>` : '-'}</div>
         </div>
         <div style="grid-column:span 2">
           <div class="mf-label">Source Link</div>
           <div class="mf-value">
-            ${b.source_url ? `<a href="${esc(b.source_url)}" target="_blank" rel="noopener" class="btn-export" style="font-size:12px">🔗 Open Original Posting</a>` : '—'}
+            ${b.source_url ? `<a href="${esc(b.source_url)}" target="_blank" rel="noopener" class="btn-export" style="font-size:12px">Open Original Posting</a>` : '-'}
             <span style="margin-left:8px;font-size:12px;color:#888">${esc(b.source_site)}</span>
-            ${b.link_status === 'dead' ? '<span style="margin-left:6px;color:#ea4335;font-size:12px">⚠ Link may be dead</span>' : ''}
+            ${b.link_status === 'dead' ? '<span style="margin-left:6px;color:#ea4335;font-size:12px">! Link may be dead</span>' : ''}
           </div>
         </div>
       </div>
-      ${b.application_notes ? `<div style="background:#f8fafc;border-radius:8px;padding:12px;margin-bottom:12px;font-size:12px"><strong>📝 Notes:</strong> ${esc(b.application_notes)}</div>` : ''}
+      ${b.application_notes ? `<div style="background:#f8fafc;border-radius:8px;padding:12px;margin-bottom:12px;font-size:12px"><strong> Notes:</strong> ${esc(b.application_notes)}</div>` : ''}
       
       <!-- Public demo shows bid details; tracking checklist and stage editing require an account. -->
       <div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:12px 14px;margin-bottom:14px">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px">
-          <strong style="color:#0369a1;font-size:13.5px">${publicMode ? '📋 Document requirements' : `📋 Required Documents Checklist (${b.prepared_docs_count || 0}/${b.required_docs_count || 11} Ready)`}</strong>
-          ${publicMode ? '<span style="font-size:11px;color:#64748b">Checklist tracking requires an account.</span>' : `<button class="btn-primary" style="font-size:11.5px;padding:4px 10px;background:#0284c7;border-color:#0284c7" onclick="openDocsModal('${b.id}')">Open Full Checklist ➔</button>`}
+          <strong style="color:#0369a1;font-size:13.5px">${publicMode ? 'Docs Document requirements' : `Docs Required Documents Checklist (${b.prepared_docs_count || 0}/${b.required_docs_count || 11} Ready)`}</strong>
+          ${publicMode ? '<span style="font-size:11px;color:#64748b">Checklist tracking requires an account.</span>' : `<button class="btn-primary" style="font-size:11.5px;padding:4px 10px;background:#0284c7;border-color:#0284c7" onclick="openDocsModal('${b.id}')">Open Full Checklist ></button>`}
         </div>
         <div style="font-size:12px;color:#334155;line-height:1.45">
-          <strong>Mandatory:</strong> CPO (${b.bid_security_amount ? fmtMoney(b.bid_security_amount, b.bid_security_currency) : 'As per doc'}) • Physical Garment Sample (${fmtDeadline(b.deadline)}) • Renewed Trade License 2017 E.C. • Tax Clearance (MoR) • VAT & TIN • PPAA Supplier Registration • Signed Technical Compliance Matrix.
+          <strong>Mandatory:</strong> CPO (${b.bid_security_amount ? fmtMoney(b.bid_security_amount, b.bid_security_currency) : 'As per doc'}) - Physical Garment Sample (${fmtDeadline(b.deadline)}) - Renewed Trade License 2017 E.C. - Tax Clearance (MoR) - VAT & TIN - PPAA Supplier Registration - Signed Technical Compliance Matrix.
         </div>
       </div>
 
       <div style="display:flex;gap:8px;margin-top:4px">
-        ${publicMode ? '' : `<button class="btn-primary" onclick="closeModal();openStatusModal('${b.id}')">📝 Update Status</button>`}
+        ${publicMode ? '' : `<button class="btn-primary" onclick="closeModal();openStatusModal('${b.id}')">Update Status</button>`}
         <button class="btn-secondary" onclick="closeModal()">Close</button>
       </div>
       <details style="margin-top:14px">
@@ -1133,10 +1133,10 @@ function renderDocsModalContent(data) {
 
   // Group by category
   const categories = [
-    { key: 'legal_statutory', icon: '🏛️', label: 'Legal & Statutory Compliance' },
-    { key: 'financial_security', icon: '💳', label: 'Financial Securities & Bid Fees' },
-    { key: 'technical_sample', icon: '🧵', label: 'Technical Specifications & Samples' },
-    { key: 'submission_forms', icon: '✍️', label: 'Forms & Declarations' },
+    { key: 'legal_statutory', icon: '', label: 'Legal & Statutory Compliance' },
+    { key: 'financial_security', icon: '', label: 'Financial Securities & Bid Fees' },
+    { key: 'technical_sample', icon: '', label: 'Technical Specifications & Samples' },
+    { key: 'submission_forms', icon: '', label: 'Forms & Declarations' },
   ];
 
   let groupsHtml = '';
@@ -1165,7 +1165,7 @@ function renderDocsModalContent(data) {
               </span>
             </div>
             <div class="doc-card-desc">${esc(d.description)}</div>
-            ${d.tips ? `<div class="doc-tip-box"><span>💡</span> <span><strong>Factory Tip:</strong> ${esc(d.tips)}</span></div>` : ''}
+            ${d.tips ? `<div class="doc-tip-box"><span></span> <span><strong>Factory Tip:</strong> ${esc(d.tips)}</span></div>` : ''}
           </div>
         </div>
       </div>
@@ -1182,13 +1182,13 @@ function renderDocsModalContent(data) {
   content.innerHTML = `
     <div class="docs-modal-header">
       <div class="docs-modal-title">
-        <span>📋 Required Bid Documents</span>
+        <span>Docs Required Bid Documents</span>
       </div>
       <div class="docs-modal-subtitle">
         <strong>${esc(data.title)}</strong>
-        ${data.bid_number ? `<span>• Ref: <code>${esc(data.bid_number)}</code></span>` : ''}
-        <span>• 🏢 ${esc(data.company || 'Procuring Entity')}</span>
-        <span>• ⏳ Deadline: <strong>${fmtDeadline(data.deadline)}</strong></span>
+        ${data.bid_number ? `<span>- Ref: <code>${esc(data.bid_number)}</code></span>` : ''}
+        <span>-  ${esc(data.company || 'Procuring Entity')}</span>
+        <span>-  Deadline: <strong>${fmtDeadline(data.deadline)}</strong></span>
       </div>
     </div>
 
@@ -1208,8 +1208,8 @@ function renderDocsModalContent(data) {
 
     <div class="docs-modal-actions">
       <div style="display:flex;gap:8px">
-        <button class="btn-secondary" onclick="printDocsChecklist()" title="Print submission document checklist">🖨️ Print Checklist</button>
-        ${data.source_url ? `<a href="${esc(data.source_url)}" target="_blank" rel="noopener" class="btn-export" style="font-size:12px;display:inline-flex;align-items:center;gap:4px">🔗 Open Tender Portal</a>` : ''}
+        <button class="btn-secondary" onclick="printDocsChecklist()" title="Print submission document checklist">Print Checklist</button>
+        ${data.source_url ? `<a href="${esc(data.source_url)}" target="_blank" rel="noopener" class="btn-export" style="font-size:12px;display:inline-flex;align-items:center;gap:4px">Open Tender Portal</a>` : ''}
       </div>
       <button class="btn-primary" onclick="closeDocsModal()">Done / Close</button>
     </div>
@@ -1222,14 +1222,14 @@ function printDocsChecklist() {
   const win = window.open('', '_blank');
   const itemsHtml = d.documents.map(item => `
     <tr style="border-bottom:1px solid #ddd">
-      <td style="padding:8px;text-align:center;font-size:16px;width:30px">${item.is_prepared ? '☑' : '☐'}</td>
+      <td style="padding:8px;text-align:center;font-size:16px;width:30px">${item.is_prepared ? '[x]' : '[ ]'}</td>
       <td style="padding:8px">
         <strong>${esc(item.title)}</strong> <span style="color:#666">(${esc(item.title_am || '')})</span>
         <span style="font-size:11px;margin-left:8px;padding:2px 6px;border-radius:3px;background:${item.mandatory ? '#fee2e2;color:#991b1b' : '#f1f5f9;color:#475569'}">
           ${item.mandatory ? 'MANDATORY' : 'OPTIONAL'}
         </span>
         <div style="font-size:12px;color:#333;margin-top:4px">${esc(item.description)}</div>
-        ${item.tips ? `<div style="font-size:11px;color:#854d0e;margin-top:2px">💡 Tip: ${esc(item.tips)}</div>` : ''}
+        ${item.tips ? `<div style="font-size:11px;color:#854d0e;margin-top:2px">Tip: ${esc(item.tips)}</div>` : ''}
       </td>
     </tr>
   `).join('');
@@ -1238,7 +1238,7 @@ function printDocsChecklist() {
     <!DOCTYPE html>
     <html>
     <head>
-      <title>Bid Document Submission Checklist — ${esc(d.bid_number || d.title)}</title>
+      <title>Bid Document Submission Checklist - ${esc(d.bid_number || d.title)}</title>
       <style>
         body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; padding: 24px; color: #1e293b; }
         h1 { font-size: 20px; margin-bottom: 4px; color: #1e3a8a; }
@@ -1251,8 +1251,8 @@ function printDocsChecklist() {
     </head>
     <body>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-        <h1>📋 Bid Submission Document Checklist</h1>
-        <button onclick="window.print()" style="padding:8px 16px;background:#1e3a8a;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:bold">🖨️ Print / Save PDF</button>
+        <h1>Docs Bid Submission Document Checklist</h1>
+        <button onclick="window.print()" style="padding:8px 16px;background:#1e3a8a;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:bold">Print / Save PDF</button>
       </div>
       <div class="meta">
         <strong>Tender:</strong> ${esc(d.title)}<br>
@@ -1522,7 +1522,7 @@ function renderSecurityBar(bids) {
   mkChart('chart-security-bar', {
     type: 'bar',
     data: {
-      labels: filtered.map(b => esc(b.title.substring(0, 32) + '…')),
+      labels: filtered.map(b => esc(b.title.substring(0, 32) + '...')),
       datasets: [{
         label: 'Security (ETB)',
         data: filtered.map(b => b.bid_security_amount),
@@ -1638,7 +1638,7 @@ function renderSecTypePie(bids) {
 // ── ACTIONS ───────────────────────────────────────────────────────────────────
 async function crawlNow() {
   const btn = document.getElementById('crawl-now-btn');
-  if (btn) { btn.disabled = true; btn.textContent = '⏳ Crawling…'; }
+  if (btn) { btn.disabled = true; btn.textContent = ' Crawling...'; }
   try {
     await api('/api/crawl/now', 'POST');
     showToast('Crawl started. Bid sources may take a few minutes to refresh.', 'info');
@@ -1646,13 +1646,13 @@ async function crawlNow() {
       await loadStats();
       if (currentPage === 'dashboard') await loadDashboard();
       if (currentPage === 'table') await loadTable();
-      if (btn) { btn.disabled = false; btn.textContent = '↻ Crawl Now'; }
+      if (btn) { btn.disabled = false; btn.textContent = ' Crawl Now'; }
       const last = document.getElementById('last-crawl-info');
       if (last) last.textContent = 'Last: just now';
       showToast('View refreshed. Some sources may still be updating.', 'info');
     }, 30000);
   } catch (e) {
-    if (btn) { btn.disabled = false; btn.textContent = '↻ Crawl Now'; }
+    if (btn) { btn.disabled = false; btn.textContent = ' Crawl Now'; }
     if (e.message.includes('429')) {
       showToast('Public crawls are limited to once every 15 minutes. Please try again later.', 'error');
     } else if (e.message.includes('409')) {
@@ -1664,7 +1664,7 @@ async function crawlNow() {
 }
 
 async function checkLinksNow() {
-  showToast('Link check started…', 'success');
+  showToast('Link check started...', 'success');
   await api('/api/links/check', 'POST');
   setTimeout(() => { if (currentPage === 'table') loadTable(); showToast('Link check done.', 'success'); }, 12000);
 }
@@ -1748,7 +1748,7 @@ function exportExcel() {
   if (dp.deadline_from) params.set('deadline_from', dp.deadline_from);
   if (dp.deadline_to) params.set('deadline_to', dp.deadline_to);
 
-  showToast('Generating Excel spreadsheet…', 'info');
+  showToast('Generating Excel spreadsheet...', 'info');
   const downloadUrl = `/api/bids/export/excel?${params.toString()}`;
   const a = document.createElement('a');
   a.href = downloadUrl;
@@ -1840,7 +1840,7 @@ function renderCredentials(sites) {
       <div class="cred-field"><label>Password</label><input type="password" id="cp-${i}" value="${esc(s.password||'')}" autocomplete="new-password"/></div>
       ${!builtin.has(s.id) ? `<div class="help-text" style="margin-top:6px;">Custom link: crawled with the generic garment-keyword matcher.</div>` : ''}
     </div>
-  `).join('') || '<p class="help-text">No sites configured. Click “+ Add Site / Link”.</p>';
+  `).join('') || '<p class="help-text">No sites configured. Click "+ Add Site / Link".</p>';
 }
 
 async function saveGeneralSettings() {
@@ -1936,7 +1936,7 @@ function addSite() {
   if (!Array.isArray(settingsData.credentials.sites)) settingsData.credentials.sites = [];
   settingsData.credentials.sites.push({ id, name: trimmedName, url: trimmedUrl, username: '', password: '', enabled: true });
   renderCredentials(settingsData.credentials.sites);
-  showToast('Site added. Click “Save Credentials” to persist it.', 'info');
+  showToast('Site added. Click "Save Credentials" to persist it.', 'info');
 }
 
 function removeSite(index) {
@@ -1946,7 +1946,7 @@ function removeSite(index) {
   if (!confirm(`Remove site "${s.name || s.url || s.id}"?`)) return;
   sites.splice(index, 1);
   renderCredentials(sites);
-  showToast('Site removed from the list. Click “Save Credentials” to persist.', 'info');
+  showToast('Site removed from the list. Click "Save Credentials" to persist.', 'info');
 }
 
 async function populateSiteFilterFresh() {
@@ -1974,7 +1974,7 @@ async function loadCrawlLogs() {
         <span><strong>${esc(l.site_name)}</strong></span>
         <span class="log-${l.status}">${l.status.toUpperCase()}</span>
         <span>${l.new_bids||0} new / ${l.bids_found||0} found</span>
-        <span style="color:#999">${l.started_at ? new Date(l.started_at).toLocaleString() : '—'}</span>
+        <span style="color:#999">${l.started_at ? new Date(l.started_at).toLocaleString() : '-'}</span>
         ${l.error_message ? `<span style="color:var(--danger);font-size:10px">${esc(l.error_message.substring(0,60))}</span>` : ''}
       </div>
     `).join('');
@@ -2018,19 +2018,19 @@ function fmtMoney(v, cur='ETB') {
 }
 
 function fmtDeadline(dl) {
-  if (!dl) return '—';
+  if (!dl) return '-';
   const d = new Date(dl), now = new Date();
   const h = (d - now) / 3600000;
   const fmt = d.toLocaleDateString('en-ET',{day:'2-digit',month:'short',year:'numeric'}) + ' ' +
                d.toLocaleTimeString('en-ET',{hour:'2-digit',minute:'2-digit'});
-  if (h < 0)  return `⛔ ${fmt}`;
-  if (h < 30) return `⚠ ${Math.round(h)}h — ${fmt}`;
-  if (h < 72) return `🟡 ${Math.round(h/24)}d — ${fmt}`;
-  return `✅ ${fmt}`;
+  if (h < 0)  return `X ${fmt}`;
+  if (h < 30) return `! ${Math.round(h)}h - ${fmt}`;
+  if (h < 72) return `! ${Math.round(h/24)}d - ${fmt}`;
+  return `OK ${fmt}`;
 }
 
 function fmtDeadlineShort(dl) {
-  if (!dl) return '—';
+  if (!dl) return '-';
   const d = new Date(dl), now = new Date();
   const h = (d-now)/3600000;
   if (h < 0)  return 'Expired';
@@ -2056,7 +2056,7 @@ function secClass(t) {
   return 'sec-other';
 }
 
-function fmtDate(s) { return s ? new Date(s).toLocaleDateString('en-ET',{day:'2-digit',month:'short',year:'numeric'}) : '—'; }
+function fmtDate(s) { return s ? new Date(s).toLocaleDateString('en-ET',{day:'2-digit',month:'short',year:'numeric'}) : '-'; }
 function fmtDateShort(d) { return d.toISOString().substring(0,10); }
 
 function set(id, val) { const el = document.getElementById(id); if (el) el.textContent = val; }
@@ -2076,7 +2076,7 @@ function showToast(msg, type='info') {
   const c = document.getElementById('toast-container');
   const t = document.createElement('div');
   t.className = `toast ${type}`;
-  t.innerHTML = `<span>${type==='success'?'✅':type==='error'?'❌':type==='warning'?'⚠':'ℹ'}</span><span>${esc(msg)}</span>`;
+  t.innerHTML = `<span>${type==='success'?'OK':type==='error'?'X':type==='warning'?'!':'Info'}</span><span>${esc(msg)}</span>`;
   c.appendChild(t);
   setTimeout(() => t.remove(), 4500);
 }
@@ -2141,7 +2141,7 @@ async function authSubmit(e) {
   }
   const submit = document.getElementById('auth-submit-btn');
   const toggle = document.getElementById('auth-toggle-btn');
-  if (submit) { submit.disabled = true; submit.textContent = authMode === 'login' ? 'Signing in…' : 'Creating account…'; }
+  if (submit) { submit.disabled = true; submit.textContent = authMode === 'login' ? 'Signing in...' : 'Creating account...'; }
   if (toggle) toggle.disabled = true;
   setAuthMsg('', '');
   try {
@@ -2149,7 +2149,7 @@ async function authSubmit(e) {
     const r = await api(path, 'POST', { email, password });
     localStorage.setItem('bidscouter_token', r.token);
     currentUser = r.user;
-    setAuthMsg(authMode === 'login' ? 'Signed in. Loading…' : 'Account created. Signing you in…', 'success');
+    setAuthMsg(authMode === 'login' ? 'Signed in. Loading...' : 'Account created. Signing you in...', 'success');
     setTimeout(() => location.reload(), 500);
   } catch (err) {
     setAuthMsg(err.message || 'Something went wrong.', 'error');
