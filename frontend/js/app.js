@@ -1924,7 +1924,11 @@ async function api(path, method='GET', body=null) {
   if (token) opts.headers['Authorization'] = 'Bearer ' + token;
   if (body) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
   const r = await fetch(API + path, opts);
-  if (!r.ok) throw new Error(`API ${path}: ${r.status}`);
+  if (!r.ok) {
+    let detail = '';
+    try { const err = await r.json(); detail = err?.detail || err?.message || ''; } catch (_) {}
+    throw new Error(detail || `Request failed (${r.status}) for ${path}`);
+  }
   return r.json();
 }
 
@@ -2006,7 +2010,17 @@ let authMode = 'login';
 function setAuthMode(mode) {
   authMode = mode;
   const t = document.getElementById('auth-modal-title');
+  const submit = document.getElementById('auth-submit-btn');
+  const toggle = document.getElementById('auth-toggle-btn');
+  const hint = document.getElementById('auth-hint');
   if (t) t.textContent = mode === 'login' ? 'Sign in' : 'Create account';
+  if (submit) submit.textContent = mode === 'login' ? 'Sign in' : 'Create account';
+  if (toggle) toggle.textContent = mode === 'login' ? 'Need an account? Register' : 'Have an account? Sign in';
+  if (hint) hint.textContent = mode === 'login'
+    ? 'Sign in to track applications, documents and statuses on your own data.'
+    : 'Create your account to start tracking bids. You will be signed in automatically.';
+  const msg = document.getElementById('auth-msg');
+  if (msg) { msg.textContent = ''; msg.className = 'auth-msg'; }
 }
 
 function showLoginModal() {
@@ -2029,22 +2043,41 @@ function switchAuthMode() {
   setAuthMode(authMode === 'login' ? 'register' : 'login');
 }
 
+function setAuthMsg(text, type) {
+  const msg = document.getElementById('auth-msg');
+  if (!msg) return;
+  msg.textContent = text || '';
+  msg.className = 'auth-msg' + (type ? ' ' + type : '');
+}
+
 async function authSubmit(e) {
   e.preventDefault();
   const email = (getVal('auth-email') || '').trim();
   const password = getVal('auth-password');
   if (!email || !password) {
-    showToast('Email and password are required', 'warning');
+    setAuthMsg('Email and password are required.', 'error');
     return false;
   }
+  if (authMode === 'register' && password.length < 8) {
+    setAuthMsg('Password must be at least 8 characters.', 'error');
+    return false;
+  }
+  const submit = document.getElementById('auth-submit-btn');
+  const toggle = document.getElementById('auth-toggle-btn');
+  if (submit) { submit.disabled = true; submit.textContent = authMode === 'login' ? 'Signing in…' : 'Creating account…'; }
+  if (toggle) toggle.disabled = true;
+  setAuthMsg('', '');
   try {
     const path = authMode === 'login' ? '/api/auth/login' : '/api/auth/register';
     const r = await api(path, 'POST', { email, password });
     localStorage.setItem('bidscouter_token', r.token);
     currentUser = r.user;
-    location.reload();
+    setAuthMsg(authMode === 'login' ? 'Signed in. Loading…' : 'Account created. Signing you in…', 'success');
+    setTimeout(() => location.reload(), 500);
   } catch (err) {
-    showToast(err.message, 'error');
+    setAuthMsg(err.message || 'Something went wrong.', 'error');
+    if (submit) { submit.disabled = false; submit.textContent = authMode === 'login' ? 'Sign in' : 'Create account'; }
+    if (toggle) toggle.disabled = false;
   }
   return false;
 }

@@ -1157,6 +1157,9 @@ a:hover {
   overflow-y: auto;
 }
 .modal-overlay.open { display: flex; }
+.auth-msg { min-height: 18px; font-size: 12px; margin: 6px 0 10px; color: #64748b; }
+.auth-msg.error { color: #dc2626; }
+.auth-msg.success { color: #16a34a; }
 .modal-box {
   background: var(--card);
   border-radius: 16px;

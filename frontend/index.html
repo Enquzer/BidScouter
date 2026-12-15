@@ -391,17 +391,20 @@
 
   <!-- â•â•â•â•â•â•â•â•â•â•â•â• BID DETAIL MODAL â•â•â•â•â•â•â•â•â•â•â•â• -->
   <div id="auth-modal" class="modal-overlay" onclick="closeAuthModal(event)">
-    <div class="modal-box" style="max-width:380px">
+    <div class="modal-box" style="max-width:400px">
       <h3 id="auth-modal-title">Sign in</h3>
+      <p id="auth-hint" style="font-size:12px;color:#64748b;margin:4px 0 12px">Sign in to track applications, documents and statuses on your own data.</p>
       <form id="auth-form" onsubmit="return authSubmit(event)">
-        <input id="auth-email" placeholder="Email" style="width:100%;margin-bottom:8px;padding:8px;border:1px solid #cbd5e1;border-radius:6px;" />
-        <input id="auth-password" type="password" placeholder="Password" style="width:100%;margin-bottom:8px;padding:8px;border:1px solid #cbd5e1;border-radius:6px;" />
-        <div style="display:flex;gap:8px;margin-top:10px">
-          <button type="submit" class="btn-primary">Sign in</button>
-          <button type="button" class="btn-secondary" onclick="switchAuthMode()">Create account</button>
+        <label style="display:block;font-size:12px;color:#475569;margin-bottom:4px">Email</label>
+        <input id="auth-email" type="email" autocomplete="email" required placeholder="you@example.com" style="width:100%;margin-bottom:10px;padding:9px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px;" />
+        <label style="display:block;font-size:12px;color:#475569;margin-bottom:4px">Password</label>
+        <input id="auth-password" type="password" autocomplete="current-password" required placeholder="At least 8 characters" style="width:100%;margin-bottom:6px;padding:9px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:14px;" />
+        <div id="auth-msg" class="auth-msg" aria-live="polite" style="min-height:18px;font-size:12px;margin:6px 0 10px;color:#64748b"></div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <button type="submit" id="auth-submit-btn" class="btn-primary">Sign in</button>
+          <button type="button" id="auth-toggle-btn" class="btn-secondary" onclick="switchAuthMode()">Need an account? Register</button>
         </div>
       </form>
-      <p style="font-size:11px;color:#64748b;margin-top:10px">New here? Create an account to track applications, documents and statuses on your own data.</p>
     </div>
   </div>
 
@@ -433,7 +436,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
-  <script src="/static/js/app.js?v=2.4"></script>
+  <script src="/static/js/app.js?v=2.5"></script>
 </body>
 </html>
 
