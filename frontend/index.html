@@ -54,6 +54,7 @@
         <div class="time-display" id="clock"></div>
         <button class="btn-primary" id="btn-signin" onclick="showLoginModal()" style="font-size:12px;padding:6px 12px;">Sign in / Register</button>
         <span id="auth-user" hidden style="font-size:12px;color:#475569;"></span>
+        <button class="btn-secondary" id="btn-signout" onclick="logoutUser()" hidden style="font-size:12px;padding:6px 12px;">Sign out</button>
         <span id="public-mode-notice" hidden style="font-size:11px;color:#475569;background:#f1f5f9;padding:5px 8px;border-radius:6px;">Public demo — browse bids and export Excel; tracking requires an account</span>
         <div class="notification-pill" onclick="showPage('tracker')" title="CPO refunds pending">&#128176; <span id="cpo-count">0</span> CPO</div>
         <div class="notification-bell" onclick="showPage('table')" title="Unread bids">&#128276; <span id="bell-count">0</span></div>
@@ -453,7 +454,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
-  <script src="/static/js/app.js?v=2.6"></script>
+  <script src="/static/js/app.js?v=2.7"></script>
 </body>
 </html>
 

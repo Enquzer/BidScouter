@@ -52,6 +52,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (currentUser) {
     const u = document.getElementById('auth-user');
     if (u) { u.hidden = false; u.textContent = currentUser.email || ''; }
+    const signin = document.getElementById('btn-signin');
+    if (signin) { signin.hidden = true; signin.style.display = 'none'; }
+    const signout = document.getElementById('btn-signout');
+    if (signout) { signout.hidden = false; signout.style.display = ''; }
     // Settings are restricted to admin/developer roles.
     if (!ADMIN_ROLES.includes(currentUser.role || '')) {
       document.querySelector('[data-page="settings"]')?.remove();
@@ -427,9 +431,9 @@ function renderTable() {
           <span class="deadline-text">${fmtDeadline(b.deadline)}</span>
         </div>
       </td>
-      <td class="cell-fee">${b.registration_fee ? `<span class="money-text">${fmtMoney(b.registration_fee, b.registration_fee_currency)}</span>` : '<span class="muted-dash">—</span>'}</td>
+      <td class="cell-fee">${(b.registration_fee != null && b.registration_fee !== '') ? `<span class="money-text">${fmtMoney(b.registration_fee, b.registration_fee_currency)}</span>` : '<span class="muted-dash">—</span>'}</td>
       <td class="cell-security">${b.bid_security_type ? `<span class="sec-badge ${secClass(b.bid_security_type)}" title="${esc(b.bid_security_type)}">${esc(b.bid_security_type)}</span>` : '<span class="muted-dash">—</span>'}</td>
-      <td class="cell-amount">${b.bid_security_amount ? `<span class="money-text money-strong">${fmtMoney(b.bid_security_amount, b.bid_security_currency)}</span>` : '<span class="muted-dash">—</span>'}</td>
+      <td class="cell-amount">${(b.bid_security_amount != null && b.bid_security_amount !== '') ? `<span class="money-text money-strong">${fmtMoney(b.bid_security_amount, b.bid_security_currency)}</span>` : '<span class="muted-dash">—</span>'}</td>
       <td class="cell-location"><span class="cell-clip location-text" title="${esc(b.location || '')}">${esc(b.location || '—')}</span></td>
       <td class="cell-contact">
         <div class="contact-stack">
@@ -512,6 +516,7 @@ function renderBidCards(items) {
           <div class="bid-card-row"><span class="bid-card-label">Category</span><div class="bid-card-value"><span class="cat-pill"><span class="cat-pill-text">${esc(b.category || '—')}</span></span></div></div>
           <div class="bid-card-row"><span class="bid-card-label">Company</span><div class="bid-card-value"><span class="company-name">${esc(b.company || '—')}</span></div></div>
           <div class="bid-card-row"><span class="bid-card-label">Location</span><div class="bid-card-value">${esc(b.location || '—')}</div></div>
+          <div class="bid-card-row"><span class="bid-card-label">Doc fee</span><div class="bid-card-value">${(b.registration_fee != null && b.registration_fee !== '') ? `<span class="money-text">${fmtMoney(b.registration_fee, b.registration_fee_currency)}</span>` : '<span class="muted-dash">—</span>'}</div></div>
           <div class="bid-card-row"><span class="bid-card-label">Security</span><div class="bid-card-value">${b.bid_security_type ? `<span class="sec-badge ${secClass(b.bid_security_type)}">${esc(b.bid_security_type)}</span>` : '<span class="muted-dash">—</span>'}${b.bid_security_amount ? ` <span class="money-text money-strong">${fmtMoney(b.bid_security_amount, b.bid_security_currency)}</span>` : ''}</div></div>
           <div class="bid-card-row"><span class="bid-card-label">Contact</span><div class="bid-card-value"><div class="contact-stack">
             ${b.contact_phone ? `<div class="contact-line"><span class="contact-k">Tel</span><a class="contact-v" href="tel:${esc(String(b.contact_phone).replace(/[^+\d]/g,''))}">${esc(b.contact_phone)}</a></div>` : ''}
