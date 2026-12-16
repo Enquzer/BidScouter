@@ -1,0 +1,45 @@
+name: Keep BidScouter Render Active
+
+on:
+  schedule:
+    # Runs every 10 minutes (at minute 0 through 59 of every hour)
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    # Allows manual triggering from the Actions tab
+    inputs:
+      url:
+        description: "URL to probe"
+        default: "https://bidscouter.onrender.com/"
+        required: false
+      interval:
+        description "Probe interval in seconds"
+        default: "600"
+        required: false
+
+jobs:
+  keep-alive:
+    name: Keep-Alive Probe
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies (stdlib only)
+        run: python -m pip install --quiet urllib3
+
+      - name: Probe Render instance
+        env:
+          URL: ${{ github.event.inputs.url }}
+          INTERVAL_SECONDS: ${{ github.event.inputs.interval }}
+          TIMEOUT_SECONDS: "60"
+        run: |
+          python scripts/keep_alive.py \
+            --url "$URL" \
+            --interval "$INTERVAL_SECONDS" \
+            --timeout "$TIMEOUT_SECONDS"
