@@ -7,7 +7,7 @@ from typing import List
 from .base import (
     BaseCrawler, BidData, is_garment_related, detect_category,
     extract_amount, extract_security_type, extract_phones,
-    extract_emails, parse_date
+    extract_emails, parse_date, clean_description
 )
 
 logger = logging.getLogger("bidscouter.crawler.mertender")
@@ -86,7 +86,7 @@ class MerTenderCrawler(BaseCrawler):
         bid.source_site = self.site_name
         bid.source_site_id = self.site_id
         bid.category = detect_category(text)
-        bid.description = text[:400]
+        bid.description = clean_description(text)
         bid.raw_text = text[:2000]
 
         link = item.select_one("a[href]")
@@ -103,7 +103,9 @@ class MerTenderCrawler(BaseCrawler):
             if detail:
                 full = detail.get_text(" ", strip=True)
                 bid.raw_text = full[:3000]
-                bid.description = full[:500]
+                detail_desc = clean_description(full, bid.title)
+                if detail_desc:
+                    bid.description = detail_desc
                 bid.company = self._find_field(detail, ["organization", "procuring", "company", "entity"])
                 deadline_str = self._find_field(detail, ["closing", "deadline", "submission"])
                 if deadline_str:

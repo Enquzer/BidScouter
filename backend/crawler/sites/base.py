@@ -268,3 +268,28 @@ class BaseCrawler(ABC):
     def crawl(self) -> List[BidData]:
         """Crawl the site and return list of garment-related BidData."""
         pass
+
+
+_BOILERPLATE_MARKERS = (
+    "2merkato tenders email or mobile",
+    "www.2merkato.com",
+    "paid tender service",
+    "forgot your password?",
+    "don't have an account? register",
+)
+
+
+def clean_description(text: str, title: str = "") -> str:
+    """Strip site navigation / login-wall boilerplate and redundant title from description."""
+    if not text:
+        return ""
+    cleaned = re.sub(r"\s+", " ", str(text)).strip()
+    lower = cleaned.lower()
+    for marker in _BOILERPLATE_MARKERS:
+        if marker in lower:
+            idx = lower.find(marker)
+            prefix = cleaned[:idx].strip(" -•|:")
+            if prefix and (not title or prefix.lower() != title.strip().lower()):
+                return prefix[:500]
+            return ""
+    return cleaned[:500]

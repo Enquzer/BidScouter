@@ -8,7 +8,7 @@ from urllib.parse import quote, urljoin
 from .base import (
     BaseCrawler, BidData, is_garment_related, detect_category,
     extract_amount, extract_amount_near_keyword, extract_security_type,
-    extract_phones, extract_emails, parse_date
+    extract_phones, extract_emails, parse_date, clean_description
 )
 
 logger = logging.getLogger("bidscouter.crawler.generic")
@@ -100,7 +100,7 @@ class GenericNewsCrawler(BaseCrawler):
                     bid.source_site = self.site_name
                     bid.source_site_id = self.site_id
                     bid.category = detect_category(text)
-                    bid.description = text[:400]
+                    bid.description = clean_description(text, bid.title)
                     bid.raw_text = text
                     detail = self.fetch(client, bid.source_url)
                     if detail:
@@ -116,7 +116,7 @@ class GenericNewsCrawler(BaseCrawler):
             bid.source_site = self.site_name
             bid.source_site_id = self.site_id
             bid.category = detect_category(text)
-            bid.description = text[:400]
+            bid.description = clean_description(text)
             bid.raw_text = text[:2000]
 
             link = item.select_one("a[href]")
@@ -145,7 +145,9 @@ class GenericNewsCrawler(BaseCrawler):
     def _enrich(self, bid: BidData, soup):
         full = soup.get_text(" ", strip=True)
         bid.raw_text = full[:3000]
-        bid.description = full[:500]
+        detail_desc = clean_description(full, bid.title)
+        if detail_desc:
+            bid.description = detail_desc
         bid.contact_phone = extract_phones(full)
         bid.contact_email = extract_emails(full)
         bid.bid_security_type = extract_security_type(full)
