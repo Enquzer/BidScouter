@@ -86,6 +86,7 @@ class MerTenderCrawler(BaseCrawler):
         bid.source_site = self.site_name
         bid.source_site_id = self.site_id
         bid.category = detect_category(text)
+        bid.description = text[:400]
         bid.raw_text = text[:2000]
 
         link = item.select_one("a[href]")
@@ -102,6 +103,7 @@ class MerTenderCrawler(BaseCrawler):
             if detail:
                 full = detail.get_text(" ", strip=True)
                 bid.raw_text = full[:3000]
+                bid.description = full[:500]
                 bid.company = self._find_field(detail, ["organization", "procuring", "company", "entity"])
                 deadline_str = self._find_field(detail, ["closing", "deadline", "submission"])
                 if deadline_str:

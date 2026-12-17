@@ -425,6 +425,7 @@ function renderTable() {
       </td>
       <td class="cell-company"><span class="cell-clip company-name" title="${esc(b.company || '')}">${esc(b.company || '-')}</span></td>
       <td class="cell-category"><span class="cat-pill" title="${esc(b.category || '')}"><span class="cat-pill-text">${esc(b.category || '-')}</span></span></td>
+      <td class="cell-description">${b.description ? `<span class="desc-cell-text" title="${esc(b.description)}">${esc(b.description)}</span>` : '<span class="muted-dash">-</span>'}</td>
       <td class="cell-deadline">
         <div class="deadline-wrap ${dlClass}">
           <span class="deadline-indicator ${urgent ? 'is-urgent' : (expired ? 'is-expired' : 'is-ok')}" aria-hidden="true">${urgent ? '!' : (expired ? '-' : '')}</span>
@@ -514,6 +515,7 @@ function renderBidCards(items) {
         <div class="bid-card-grid">
           ${statusHtml}
           <div class="bid-card-row"><span class="bid-card-label">Category</span><div class="bid-card-value"><span class="cat-pill"><span class="cat-pill-text">${esc(b.category || '-')}</span></span></div></div>
+          <div class="bid-card-row"><span class="bid-card-label">Description</span><div class="bid-card-value"><span class="desc-cell-text">${esc(b.description || '-')}</span></div></div>
           <div class="bid-card-row"><span class="bid-card-label">Company</span><div class="bid-card-value"><span class="company-name">${esc(b.company || '-')}</span></div></div>
           <div class="bid-card-row"><span class="bid-card-label">Location</span><div class="bid-card-value">${esc(b.location || '-')}</div></div>
           <div class="bid-card-row"><span class="bid-card-label">Doc fee</span><div class="bid-card-value">${(b.registration_fee != null && b.registration_fee !== '') ? `<span class="money-text">${fmtMoney(b.registration_fee, b.registration_fee_currency)}</span>` : '<span class="muted-dash">-</span>'}</div></div>
@@ -999,6 +1001,7 @@ async function openBidDetail(id) {
       <div class="modal-grid">
         <div><div class="mf-label">Company / Org</div><div class="mf-value">${esc(b.company || '-')}</div></div>
         <div><div class="mf-label">Bid / Tender No.</div><div class="mf-value">${esc(b.bid_number || '-')}</div></div>
+        ${b.description ? `<div style="grid-column:span 2"><div class="mf-label">Description</div><div class="mf-value" style="line-height:1.45;color:#334155">${esc(b.description)}</div></div>` : ''}
         <div><div class="mf-label">Deadline</div>
              <div class="mf-value ${deadlineClass(b.deadline)}" style="font-size:15px;font-weight:700">${fmtDeadline(b.deadline)}</div></div>
         <div><div class="mf-label">Posted Date</div><div class="mf-value">${b.posted_date ? fmtDate(b.posted_date) : '-'}</div></div>
@@ -1776,11 +1779,11 @@ async function exportCSV() {
   if (dp.deadline_to) params.set('deadline_to', dp.deadline_to);
 
   const bids = await api(`/api/bids?${params.toString()}`).catch(() => []);
-  const headers = ['Title','Company','Category','Bid Number','Status','Deadline','Reg Fee (ETB)',
+  const headers = ['Title','Company','Category','Description','Bid Number','Status','Deadline','Reg Fee (ETB)',
     'Security Type','Security Amount (ETB)','Location','Contact Phone','Contact Email',
     'Link Status','Source URL','Source Site','Notes','Required Documents'];
   const rows = bids.map(b => [
-    b.title, b.company, b.category, b.bid_number,
+    b.title, b.company, b.category, b.description || '', b.bid_number,
     publicMode ? 'Not tracked' : (STATUS_CONFIG[b.application_status]?.label || b.application_status),
     b.deadline ? b.deadline.substring(0,16).replace('T', ' ') : '',
     b.registration_fee || '',

@@ -20,6 +20,7 @@ class BidData:
         self.title: str = ""
         self.company: str = ""
         self.category: str = ""
+        self.description: str = ""
         self.bid_number: str = ""
         self.posted_date: Optional[datetime] = None
         self.deadline: Optional[datetime] = None
@@ -42,6 +43,7 @@ class BidData:
             "title": self.title,
             "company": self.company,
             "category": self.category,
+            "description": self.description,
             "bid_number": self.bid_number,
             "posted_date": self.posted_date,
             "deadline": self.deadline,

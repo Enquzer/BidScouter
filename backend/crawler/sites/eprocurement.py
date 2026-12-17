@@ -5,6 +5,7 @@ API: https://production.egp.gov.et/po-gw/cms-v2/api/sourcing/get-grouped-sourcin
 Auth: https://production.egp.gov.et/auth/connect/token
 """
 import logging
+import re
 from datetime import datetime
 from typing import List, Optional
 import httpx
@@ -50,6 +51,7 @@ class EProcurementCrawler(BaseCrawler):
         )
 
         token = None
+        self._detail_cache = {}
         try:
             # 1. Login if user credentials provided
             if self.username and self.password:
@@ -178,6 +180,15 @@ class EProcurementCrawler(BaseCrawler):
             bid.title = (lot_name or pkg_name or full_text[:120]).strip()
             bid.raw_text = full_text[:3000]
 
+            # Initial description from listing payload (lotDescription / package description)
+            lot_desc_clean = self._clean_text(lot_desc)
+            pkg_desc_clean = self._clean_text(pkg_desc)
+            initial_desc_parts = []
+            for part in (lot_desc_clean, pkg_desc_clean):
+                if part and part.lower() != bid.title.lower() and part not in initial_desc_parts:
+                    initial_desc_parts.append(part)
+            bid.description = " — ".join(initial_desc_parts) if initial_desc_parts else (lot_desc_clean or pkg_desc_clean)
+
             # Reference No
             ref_no = (
                 lot.get("procurementReferenceNo") or
@@ -288,18 +299,25 @@ class EProcurementCrawler(BaseCrawler):
                      "doc fee", "document price", "fee"],
                 )
 
-            # The public listing omits these fields on some tenders. Fetch the
-            # same detail endpoint used by the portal if either amount is missing.
-            if not bid.registration_fee or not bid.bid_security_amount:
-                detail_reg, detail_sec = self._fetch_detail_fees(
-                    client,
-                    pkg_id,
-                    lot.get("lotInPackageId") or lot.get("id") or lot.get("lotId") or "",
-                )
-                if detail_reg and not bid.registration_fee:
-                    bid.registration_fee = detail_reg
-                if detail_sec and not bid.bid_security_amount:
-                    bid.bid_security_amount = detail_sec
+            # The public listing omits fees or rich description on some tenders.
+            # Fetch the same detail endpoint used by the portal to enrich fees & description.
+            lot_in_pkg_id = lot.get("lotInPackageId") or lot.get("id") or lot.get("lotId") or ""
+            detail_reg, detail_sec, detail_desc = self._fetch_detail_info(
+                client,
+                pkg_id,
+                lot_in_pkg_id,
+            )
+            if detail_reg and not bid.registration_fee:
+                bid.registration_fee = detail_reg
+            if detail_sec and not bid.bid_security_amount:
+                bid.bid_security_amount = detail_sec
+            if detail_desc:
+                bid.description = self._merge_descriptions(bid.description, detail_desc, bid.title)
+
+            # Ensure description is never empty if we have useful metadata
+            if not bid.description:
+                meta_parts = [p for p in (proc_cat, lot.get("method"), lot.get("marketPlace")) if p]
+                bid.description = " • ".join(str(p).strip() for p in meta_parts) if meta_parts else bid.title
 
             # Store fee info in raw_text so Excel smart-parser can find it even if DB field was empty before
             fee_notes = []
@@ -371,7 +389,19 @@ class EProcurementCrawler(BaseCrawler):
     def _fetch_detail_fees(
         self, client: httpx.Client, pkg_id: str, lot_in_package_id: str
     ) -> tuple[Optional[float], Optional[float]]:
+        """Backward-compatible wrapper returning (reg_fee, sec_amt)."""
+        reg_fee, sec_amt, _ = self._fetch_detail_info(client, pkg_id, lot_in_package_id)
+        return reg_fee, sec_amt
+
+    def _fetch_detail_info(
+        self, client: httpx.Client, pkg_id: str, lot_in_package_id: str
+    ) -> tuple[Optional[float], Optional[float], str]:
         """Fetch the public tender detail payload used by the e-GP Angular page."""
+        cache_key = lot_in_package_id or pkg_id
+        cache = getattr(self, "_detail_cache", None)
+        if cache is not None and cache_key and cache_key in cache:
+            return cache[cache_key]
+
         urls = []
         if lot_in_package_id:
             urls.append(
@@ -379,11 +409,18 @@ class EProcurementCrawler(BaseCrawler):
                 f"get-public-packages-by-lot-in-package-id/{lot_in_package_id}"
             )
         # Fallbacks for other e-GP variants.
-        urls.extend([
-            f"{self.api_gateway}/cms-v2/api/sourcing/get-sourcing-by-id/{pkg_id}",
-            f"{self.api_gateway}/cms-v2/api/sourcing/get-sourcing-by-id/{lot_in_package_id}",
-            f"{self.api_gateway}/cms-v2/api/lot/get-lot-by-id/{lot_in_package_id}",
-        ])
+        if pkg_id:
+            urls.append(f"{self.api_gateway}/cms-v2/api/sourcing/get-sourcing-by-id/{pkg_id}")
+        if lot_in_package_id:
+            urls.extend([
+                f"{self.api_gateway}/cms-v2/api/sourcing/get-sourcing-by-id/{lot_in_package_id}",
+                f"{self.api_gateway}/cms-v2/api/lot/get-lot-by-id/{lot_in_package_id}",
+            ])
+
+        best_reg: Optional[float] = None
+        best_sec: Optional[float] = None
+        best_desc: str = ""
+
         for url in urls:
             try:
                 r = client.get(url, timeout=10)
@@ -397,11 +434,111 @@ class EProcurementCrawler(BaseCrawler):
                     nested_reg, nested_sec = self._extract_fees_from_json(data)
                     reg_fee = reg_fee if reg_fee is not None else nested_reg
                     sec_amt = sec_amt if sec_amt is not None else nested_sec
-                if reg_fee is not None or sec_amt is not None:
-                    return reg_fee, sec_amt
+                if reg_fee is not None and best_reg is None:
+                    best_reg = reg_fee
+                if sec_amt is not None and best_sec is None:
+                    best_sec = sec_amt
+
+                desc = self._extract_detail_description(data, lot_in_package_id)
+                if desc and not best_desc:
+                    best_desc = desc
+
+                if best_reg is not None or best_sec is not None or best_desc:
+                    break
             except Exception as exc:
-                logger.debug("e-GP detail fee request failed for %s: %s", url, exc)
-        return None, None
+                logger.debug("e-GP detail request failed for %s: %s", url, exc)
+
+        result = (best_reg, best_sec, best_desc)
+        if cache is not None and cache_key:
+            cache[cache_key] = result
+        return result
+
+    @staticmethod
+    def _clean_text(value: object) -> str:
+        if not value:
+            return ""
+        text = re.sub(r"<[^>]+>", " ", str(value))
+        text = re.sub(r"\s+", " ", text).strip()
+        return text
+
+    def _extract_detail_description(self, data: object, lot_in_package_id: str = "") -> str:
+        """Extract structured description from e-GP detail JSON."""
+        if not isinstance(data, dict):
+            return ""
+
+        parts: list[str] = []
+        pkg_info = data.get("packageInformation") or {}
+        if isinstance(pkg_info, dict):
+            for key in ("packageDescription", "description"):
+                val = self._clean_text(pkg_info.get(key))
+                if val and val not in parts:
+                    parts.append(val)
+
+        # Match the specific lot when possible
+        lots = data.get("lots") or []
+        target_lot = None
+        if isinstance(lots, list) and lots:
+            for item in lots:
+                if isinstance(item, dict) and lot_in_package_id and item.get("lotInPackageId") == lot_in_package_id:
+                    target_lot = item
+                    break
+            if target_lot is None and isinstance(lots[0], dict):
+                target_lot = lots[0]
+
+        if isinstance(target_lot, dict):
+            lot_info = target_lot.get("lotInformation") or {}
+            if isinstance(lot_info, dict):
+                lot_desc = self._clean_text(lot_info.get("description"))
+                obj_proc = self._clean_text(lot_info.get("objectOfProcurement"))
+                for val in (lot_desc, obj_proc):
+                    if val and all(val.lower() not in p.lower() for p in parts):
+                        parts.append(val)
+
+        # Procurement classification title (e.g. "Uniforms, Clothing, Bedding")
+        classifications = data.get("procurementClassification") or []
+        if isinstance(classifications, list):
+            for cls_item in classifications[:2]:
+                if not isinstance(cls_item, dict):
+                    continue
+                title_obj = cls_item.get("title")
+                cls_title = ""
+                if isinstance(title_obj, dict):
+                    cls_title = self._clean_text(title_obj.get("en") or title_obj.get("am"))
+                elif isinstance(title_obj, str):
+                    cls_title = self._clean_text(title_obj)
+                if cls_title and all(cls_title.lower() not in p.lower() for p in parts):
+                    parts.append(cls_title)
+
+        # Market / Method / Category summary
+        if isinstance(pkg_info, dict):
+            meta = [
+                self._clean_text(pkg_info.get("procurementCategory")),
+                self._clean_text(pkg_info.get("procurementMethod")),
+                self._clean_text(pkg_info.get("marketType")),
+            ]
+            meta = [m for m in meta if m]
+            if meta:
+                meta_str = " / ".join(meta)
+                if all(meta_str.lower() not in p.lower() for p in parts):
+                    parts.append(meta_str)
+
+        return " • ".join(parts)[:600]
+
+    @staticmethod
+    def _merge_descriptions(existing: str, detail: str, title: str = "") -> str:
+        """Merge listing & detail descriptions cleanly without duplicating title."""
+        if not detail:
+            return existing
+        if not existing:
+            return detail
+        # Prefer detail when it adds more info than existing
+        if existing.lower() in detail.lower():
+            return detail[:600]
+        if detail.lower() in existing.lower():
+            return existing[:600]
+        if title and existing.strip().lower() == title.strip().lower():
+            return detail[:600]
+        return f"{existing} • {detail}"[:600]
 
     @staticmethod
     def _coerce_amount(value: object) -> Optional[float]:

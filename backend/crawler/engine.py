@@ -162,13 +162,16 @@ def _refresh_existing_eprocurement_fees(db: Session, crawler) -> int:
                 )
                 if not match:
                     continue
-                reg_fee, sec_amount = crawler._fetch_detail_fees(client, "", match.group(1))
+                reg_fee, sec_amount, detail_desc = crawler._fetch_detail_info(client, "", match.group(1))
                 changed = False
                 if reg_fee is not None and bid.registration_fee != reg_fee:
                     bid.registration_fee = reg_fee
                     changed = True
                 if sec_amount is not None and bid.bid_security_amount != sec_amount:
                     bid.bid_security_amount = sec_amount
+                    changed = True
+                if detail_desc and (not bid.description or len(detail_desc) > len(bid.description)):
+                    bid.description = detail_desc
                     changed = True
                 if changed:
                     updated += 1
@@ -216,6 +219,9 @@ def _save_bids(db: Session, bids: List[BidData]) -> int:
                 changed = True
             if bid_data.bid_security_type and existing.bid_security_type != bid_data.bid_security_type:
                 existing.bid_security_type = bid_data.bid_security_type
+                changed = True
+            if bid_data.description and existing.description != bid_data.description:
+                existing.description = bid_data.description
                 changed = True
             if changed:
                 db.commit()

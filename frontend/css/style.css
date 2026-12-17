@@ -517,7 +517,7 @@ a:hover {
 
 .bids-tbl {
   width: 100%;
-  min-width: 1180px;
+  min-width: 1320px;
   table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
@@ -565,18 +565,19 @@ a:hover {
 .bids-tbl tr.row-cancelled td { background: #f8fafc; opacity: 0.72; }
 .bids-tbl tr:last-child td { border-bottom: none; }
 
-.bids-tbl .col-status, .bids-tbl col.cg-status { width: 9%; }
-.bids-tbl .col-title,  .bids-tbl col.cg-title  { width: 18%; }
-.bids-tbl .col-co,     .bids-tbl col.cg-company{ width: 11%; }
-.bids-tbl .col-cat,    .bids-tbl col.cg-category{ width: 9%; }
-.bids-tbl .col-dl,     .bids-tbl col.cg-deadline{ width: 9%; }
-.bids-tbl .col-fee,    .bids-tbl col.cg-fee    { width: 6%; }
-.bids-tbl .col-sec,    .bids-tbl col.cg-security{ width: 7%; }
-.bids-tbl .col-amt,    .bids-tbl col.cg-amount { width: 8%; }
-.bids-tbl .col-loc,    .bids-tbl col.cg-location{ width: 8%; }
-.bids-tbl .col-con,    .bids-tbl col.cg-contact{ width: 10%; }
-.bids-tbl .col-link,   .bids-tbl col.cg-link   { width: 6%; }
-.bids-tbl .col-act,    .bids-tbl col.cg-actions{ width: 7%; }
+.bids-tbl .col-status, .bids-tbl col.cg-status { width: 8%; }
+.bids-tbl .col-title,  .bids-tbl col.cg-title  { width: 13%; }
+.bids-tbl .col-co,     .bids-tbl col.cg-company{ width: 9%; }
+.bids-tbl .col-cat,    .bids-tbl col.cg-category{ width: 7%; }
+.bids-tbl .col-desc,   .bids-tbl col.cg-description{ width: 13%; }
+.bids-tbl .col-dl,     .bids-tbl col.cg-deadline{ width: 8%; }
+.bids-tbl .col-fee,    .bids-tbl col.cg-fee    { width: 5%; }
+.bids-tbl .col-sec,    .bids-tbl col.cg-security{ width: 6%; }
+.bids-tbl .col-amt,    .bids-tbl col.cg-amount { width: 7%; }
+.bids-tbl .col-loc,    .bids-tbl col.cg-location{ width: 7%; }
+.bids-tbl .col-con,    .bids-tbl col.cg-contact{ width: 7%; }
+.bids-tbl .col-link,   .bids-tbl col.cg-link   { width: 5%; }
+.bids-tbl .col-act,    .bids-tbl col.cg-actions{ width: 5%; }
 .bids-tbl th.col-link, .bids-tbl td.cell-link { text-align: center; }
 .bids-tbl th.col-act,  .bids-tbl td.cell-actions { text-align: right; }
 
@@ -586,6 +587,17 @@ a:hover {
 .ref-line { display: block; font-size: 10.5px; line-height: 1.35; color: #64748b; font-weight: 600; word-break: break-word; overflow-wrap: anywhere; }
 
 .company-name, .location-text { display: block; line-height: 1.4; color: #334155; }
+.desc-cell-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: #475569;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
 .muted-dash { color: #94a3b8; }
 
 .cat-pill {

@@ -101,6 +101,7 @@ class Bid(Base):
     title = Column(String, nullable=False)
     company = Column(String, default="")
     category = Column(String, default="")
+    description = Column(Text, default="")
     bid_number = Column(String, default="")
     posted_date = Column(DateTime, nullable=True)
     deadline = Column(DateTime, nullable=True)
@@ -197,6 +198,9 @@ def _migrate_schema():
             if "user_id" not in cols:
                 with engine.begin() as conn:
                     conn.execute(text("ALTER TABLE bids ADD COLUMN user_id VARCHAR"))
+            if "description" not in cols:
+                with engine.begin() as conn:
+                    conn.execute(text("ALTER TABLE bids ADD COLUMN description TEXT DEFAULT ''"))
         if "users" in tables:
             cols = {c["name"] for c in insp.get_columns("users")}
             if "role" not in cols:
@@ -216,6 +220,7 @@ def _migrate_existing():
     existing = {row[1] for row in cur.execute("PRAGMA table_info(bids)")}
     new_cols = {
         "user_id": "TEXT",
+        "description": "TEXT DEFAULT ''",
         "application_status": "TEXT DEFAULT 'not_applied'",
         "application_notes": "TEXT DEFAULT ''",
         "applied_date": "DATETIME",

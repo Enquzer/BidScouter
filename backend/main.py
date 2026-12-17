@@ -156,6 +156,7 @@ class BidOut(BaseModel):
     title: str
     company: str
     category: str
+    description: Optional[str] = ""
     bid_number: str
     posted_date: Optional[datetime]
     deadline: Optional[datetime]
@@ -404,7 +405,7 @@ def get_bids(
         like = f"%{search}%"
         q = q.filter(or_(
             Bid.title.ilike(like), Bid.company.ilike(like),
-            Bid.category.ilike(like), Bid.location.ilike(like),
+            Bid.category.ilike(like), Bid.description.ilike(like), Bid.location.ilike(like),
             Bid.bid_number.ilike(like), Bid.raw_text.ilike(like),
             Bid.source_site.ilike(like), Bid.source_site_id.ilike(like),
         ))
@@ -483,7 +484,7 @@ def export_bids_excel(
         like = f"%{search}%"
         q = q.filter(or_(
             Bid.title.ilike(like), Bid.company.ilike(like),
-            Bid.category.ilike(like), Bid.location.ilike(like),
+            Bid.category.ilike(like), Bid.description.ilike(like), Bid.location.ilike(like),
             Bid.bid_number.ilike(like), Bid.raw_text.ilike(like),
             Bid.source_site.ilike(like), Bid.source_site_id.ilike(like),
         ))
@@ -526,7 +527,7 @@ def export_bids_excel(
 
     headers = [
         "No.", "Status", "Bid Title", "Ref / Bid No", "Procuring Company / Entity",
-        "Category", "Deadline", "Posted Date", "Doc Fee (ETB)",
+        "Category", "Description", "Deadline", "Posted Date", "Doc Fee (ETB)",
         "Security Type", "Security Amount (ETB)", "Location / Apply At",
         "Contact Phone", "Contact Email", "Link Health", "Original Portal URL",
         "Source Site", "Milestones & Notes"
@@ -694,6 +695,7 @@ def export_bids_excel(
             b.bid_number or "-",
             b.company or "-",
             b.category or "Garment",
+            b.description or "-",
             deadline_str,
             posted_str,
             fee_val,
@@ -719,14 +721,14 @@ def export_bids_excel(
             cell.fill = alt_fill if is_alt else PatternFill(fill_type=None)
 
             # Alignment & formats
-            if col_num in (1, 2, 6, 7, 8, 9, 10, 11, 15):
+            if col_num in (1, 2, 6, 8, 9, 10, 11, 12, 16):
                 cell.alignment = Alignment(horizontal="center", vertical="top", wrap_text=True)
-            elif col_num in (3, 5, 12, 18):
+            elif col_num in (3, 5, 7, 13, 19):
                 cell.alignment = Alignment(horizontal="left", vertical="top", wrap_text=True)
             else:
                 cell.alignment = Alignment(horizontal="left", vertical="top", wrap_text=True)
 
-            if col_num in (9, 11) and cell.value != "":
+            if col_num in (10, 12) and cell.value != "":
                 cell.number_format = '#,##0.00'
 
             # Status color
@@ -736,7 +738,7 @@ def export_bids_excel(
                 cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
             # Deadline highlight for upcoming/past
-            if col_num == 7 and b.deadline:
+            if col_num == 8 and b.deadline:
                 try:
                     now = datetime.utcnow()
                     if b.deadline < now:
@@ -747,7 +749,7 @@ def export_bids_excel(
                     pass
 
             # URL as hyperlink
-            if col_num == 16 and b.source_url:
+            if col_num == 17 and b.source_url:
                 cell.hyperlink = b.source_url
                 cell.value = "Open Link"
                 cell.font = Font(name="Calibri", size=10, color="2563EB", underline="single")
@@ -761,18 +763,19 @@ def export_bids_excel(
         4: 18,  # Ref
         5: 30,  # Company
         6: 14,  # Category
-        7: 17,  # Deadline
-        8: 17,  # Posted
-        9: 12,  # Doc fee
-        10: 14, # Security type
-        11: 14, # Security amount
-        12: 28, # Location
-        13: 16, # Phone
-        14: 24, # Email
-        15: 10, # Link health
-        16: 12, # URL
-        17: 24, # Source
-        18: 36, # Notes
+        7: 44,  # Description
+        8: 17,  # Deadline
+        9: 17,  # Posted
+        10: 12, # Doc fee
+        11: 14, # Security type
+        12: 14, # Security amount
+        13: 28, # Location
+        14: 16, # Phone
+        15: 24, # Email
+        16: 10, # Link health
+        17: 12, # URL
+        18: 24, # Source
+        19: 36, # Notes
     }
     for col_num, w in widths.items():
         ws.column_dimensions[get_column_letter(col_num)].width = w
